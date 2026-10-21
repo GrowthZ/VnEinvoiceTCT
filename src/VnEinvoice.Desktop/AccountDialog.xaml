@@ -1,0 +1,19 @@
+<Window Style="{StaticResource {x:Type Window}}" x:Class="VnEinvoice.Desktop.AccountDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Thông tin doanh nghiệp" Width="650" Height="700" MinHeight="550" WindowStartupLocation="CenterOwner">
+ <DockPanel Margin="24"><StackPanel DockPanel.Dock="Bottom"><TextBlock Text="{Binding Error}" Foreground="#B42318" TextWrapping="Wrap" Margin="0,4,0,12"/><StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button Content="Lưu doanh nghiệp" Click="Save_Click" IsDefault="True"/><Button Content="Đóng" IsCancel="True" Background="#66788A"/></StackPanel></StackPanel>
+ <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+  <TextBlock Text="Thông tin tài khoản hóa đơn điện tử" Style="{StaticResource Title}"/>
+  <TextBlock Text="Mã số thuế *"/>
+  <DockPanel><Button DockPanel.Dock="Right" Content="Tìm" Command="{Binding LookupCommand}" Margin="0,4,0,10" ToolTip="Lấy tên và địa chỉ từ cổng Thuế theo MST"/><TextBox Text="{Binding Account.TaxCode, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Mã số thuế"/></DockPanel>
+  <TextBlock Text="Tên doanh nghiệp *"/><TextBox Text="{Binding Account.BusinessName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tên doanh nghiệp"/>
+  <TextBlock Text="Địa chỉ"/><TextBox Text="{Binding Account.RegisteredAddress, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap"/>
+  <TextBlock Text="Mật khẩu HĐĐT (để trống để giữ mật khẩu đã lưu)"/>
+  <DockPanel><CheckBox x:Name="ShowInvoicePassword" DockPanel.Dock="Right" Content="Hiện mật khẩu" VerticalAlignment="Center" Margin="10,0,0,6" Checked="ShowPassword_Toggled" Unchecked="ShowPassword_Toggled" AutomationProperties.Name="Hiện mật khẩu HĐĐT"/><Grid><PasswordBox x:Name="InvoicePassword" PasswordChanged="InvoicePassword_Changed" AutomationProperties.Name="Mật khẩu HĐĐT"/><TextBox x:Name="InvoicePasswordText" Visibility="Collapsed" TextChanged="PasswordText_Changed" AutomationProperties.Name="Mật khẩu HĐĐT đang hiện"/></Grid></DockPanel>
+  <TextBlock Text="Tên đăng nhập HĐĐT (để trống = mã số thuế)"/><TextBox Text="{Binding InvoiceCredential.LoginName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tên đăng nhập HĐĐT"/>
+  <TextBlock Text="Thuế điện tử (tùy chọn)" FontWeight="SemiBold" Margin="0,12,0,4"/>
+  <TextBlock Text="Tài khoản Thuế điện tử"/><TextBox Text="{Binding TaxCredential.LoginName, UpdateSourceTrigger=PropertyChanged}"/>
+  <TextBlock Text="Mật khẩu Thuế điện tử mới (để trống để giữ nguyên)"/>
+  <DockPanel><CheckBox x:Name="ShowTaxPassword" DockPanel.Dock="Right" Content="Hiện mật khẩu" VerticalAlignment="Center" Margin="10,0,0,6" Checked="ShowPassword_Toggled" Unchecked="ShowPassword_Toggled" AutomationProperties.Name="Hiện mật khẩu Thuế điện tử"/><Grid><PasswordBox x:Name="TaxPassword" PasswordChanged="TaxPassword_Changed" AutomationProperties.Name="Mật khẩu Thuế điện tử"/><TextBox x:Name="TaxPasswordText" Visibility="Collapsed" TextChanged="PasswordText_Changed" AutomationProperties.Name="Mật khẩu Thuế điện tử đang hiện"/></Grid></DockPanel>
+  <CheckBox Content="Xóa mật khẩu đã lưu của cả hai portal" IsChecked="{Binding ClearPasswords}"/>
+  <TextBlock Text="Mật khẩu được mã hóa bằng Windows DPAPI cho tài khoản Windows hiện tại. Khi tải hóa đơn, phần mềm dùng mật khẩu này và chỉ hỏi mã CAPTCHA. Không lưu token/cookie lâu dài." Style="{StaticResource Note}"/>
+ </StackPanel></ScrollViewer></DockPanel>
+</Window>

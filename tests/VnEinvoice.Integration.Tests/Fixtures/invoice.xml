@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC TEST DATA ONLY. Not a real invoice or valid digital signature. -->
+<HDon xmlns="urn:vneinvoice:synthetic-test">
+ <DLHDon>
+  <TTChung><PBan>2.0.1</PBan><KHMSHDon>1</KHMSHDon><KHHDon>C26TAA</KHHDon><SHDon>000001</SHDon><NLap>2026-10-01</NLap><DVTTe>VND</DVTTe></TTChung>
+  <NDHDon>
+   <NBan><Ten>DOANH NGHIỆP KIỂM THỬ A</Ten><MST>0100000001</MST><DChi>Địa chỉ giả lập A</DChi></NBan>
+   <NMua><Ten>DOANH NGHIỆP KIỂM THỬ B</Ten><MST>0100000002</MST><DChi>Địa chỉ giả lập B</DChi></NMua>
+   <DSHHDVu>
+    <HHDVu><TChat>1</TChat><STT>1</STT><MHHDVu>TEST01</MHHDVu><THHDVu>Hàng kiểm thử 8%</THHDVu><DVTinh>Cái</DVTinh><SLuong>2</SLuong><DGia>100.25</DGia><ThTien>200.50</ThTien><TSuat>8%</TSuat><TThue>16.04</TThue></HHDVu>
+    <HHDVu><TChat>1</TChat><STT>2</STT><MHHDVu>TEST02</MHHDVu><THHDVu>Hàng kiểm thử 10%</THHDVu><DVTinh>Cái</DVTinh><SLuong>1</SLuong><DGia>100</DGia><ThTien>100</ThTien><TSuat>10%</TSuat><TThue>10</TThue></HHDVu>
+   </DSHHDVu>
+   <TToan><TgTCThue>300.50</TgTCThue><TgTThue>26.04</TgTThue><TgTTTBSo>326.54</TgTTTBSo></TToan>
+  </NDHDon>
+ </DLHDon>
+</HDon>

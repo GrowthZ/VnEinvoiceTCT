@@ -1,0 +1,12 @@
+<Window Style="{StaticResource {x:Type Window}}" x:Class="VnEinvoice.Desktop.LoginDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Đăng nhập VN E-Invoice" Width="400" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterScreen">
+ <StackPanel Margin="24,20">
+  <TextBlock Text="ĐĂNG NHẬP PHẦN MỀM" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource Primary}" HorizontalAlignment="Center" Margin="0,0,0,12"/>
+  <TextBlock Text="Tên đăng nhập"/><TextBox x:Name="UserName" AutomationProperties.Name="Tên đăng nhập"/>
+  <TextBlock Text="Mật khẩu"/><PasswordBox x:Name="Password" AutomationProperties.Name="Mật khẩu"/>
+  <TextBlock x:Name="Message" TextWrapping="Wrap" Foreground="#B42318" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"/>
+  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+   <Button x:Name="LoginButton" Content="Đăng nhập" Click="Login_Click" IsDefault="True"/>
+   <Button Content="Thoát" IsCancel="True" Background="#A54343"/>
+  </StackPanel>
+ </StackPanel>
+</Window>

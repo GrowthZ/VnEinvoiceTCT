@@ -1,0 +1,15 @@
+<Window Style="{StaticResource {x:Type Window}}" x:Class="VnEinvoice.Desktop.CaptchaDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Xác thực CAPTCHA" Width="440" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner">
+ <StackPanel Margin="24,20">
+  <TextBlock Text="NHẬP MÃ CAPTCHA XÁC THỰC" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource Primary}" HorizontalAlignment="Center"/>
+  <TextBlock Text="{Binding Company}" Style="{StaticResource Note}" HorizontalAlignment="Center" TextAlignment="Center"/>
+  <Border Background="White" BorderBrush="#CCD8E2" BorderThickness="1" Padding="8" HorizontalAlignment="Center" Margin="0,0,0,10"><Image Source="{Binding CaptchaImage}" Width="260" Height="56" Stretch="Uniform" AutomationProperties.Name="Ảnh CAPTCHA — nhập mã nhìn thấy"/></Border>
+  <TextBox x:Name="Answer" Text="{Binding CaptchaAnswer, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding Idle}" MaxLength="32" FontSize="18" HorizontalContentAlignment="Center" Margin="0,0,0,8" AutomationProperties.Name="Mã CAPTCHA"/>
+  <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="#087F8C" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"/>
+  <ProgressBar IsIndeterminate="True" Height="4" Margin="0,0,0,10" Visibility="{Binding IsBusy, Converter={StaticResource BoolVisibility}}"/>
+  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+   <Button Content="Làm mới" Command="{Binding RefreshCaptchaCommand}" Background="#66788A"/>
+   <Button Content="Xác nhận" Command="{Binding LoginCommand}" IsDefault="True"/>
+   <Button Content="Hủy" IsCancel="True" Background="#A54343"/>
+  </StackPanel>
+ </StackPanel>
+</Window>

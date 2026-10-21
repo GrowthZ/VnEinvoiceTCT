@@ -1,0 +1,197 @@
+# Portal/API verification checklist
+
+## Kiểm tra lỗi đăng nhập — 10/10/2026
+
+- Gọi trực tiếp `GET https://hoadondientu.gdt.gov.vn/api/captcha` từ máy phát triển nhận HTTP 200, JSON có `key` và `content`. Chỉ kiểm tra bước lấy CAPTCHA; chưa chứng minh tài khoản đăng nhập thành công.
+- Các route authenticate/profile/category trong `GdtCompanyLoginPortal` được đối chiếu với JavaScript công khai của trang chính thức. Đây là quan sát frontend, không phải cam kết API dành cho bên thứ ba.
+- Thông báo HTTP 403 cũ dùng chung cho cả CAPTCHA, authenticate, profile và thông tin doanh nghiệp, khiến người dùng không biết bước nào bị từ chối. Đã sửa để hiển thị bước lỗi và không tự kết luận tài khoản/mật khẩu sai. Khi đã nhận token, thông báo nêu rõ bước đăng nhập trước đó đã thành công.
+- Thêm 5 test offline cho bốn vị trí HTTP 403 và luồng lấy hồ sơ thành công, dùng tài khoản/token tổng hợp. Toàn bộ 72 test đạt.
+- Sau khi người dùng xác nhận, đã gửi đúng một POST đăng nhập: CAPTCHA HTTP 200, OCR đọc 6 ký tự với confidence 0, authenticate HTTP 403 JSON. Không gọi đến bước đọc hồ sơ/doanh nghiệp, không thử lại. Chưa xác định nguyên nhân HTTP 403; không kết luận mật khẩu sai. Không lưu mật khẩu/token hoặc nội dung hồ sơ vào báo cáo.
+- Gói `VnEinvoiceManager-Demo-OCR-win-x64-2026-10-10` có thông báo lỗi mới, gợi ý CAPTCHA và nút dùng lại phiên còn hiệu lực. Runtime được dùng chung trong vòng đời ứng dụng, giữ phiên theo doanh nghiệp sau khi đóng dialog. Lần đăng nhập mới vẫn dùng hợp đồng CAPTCHA hiện tại; không có endpoint đăng nhập mới không CAPTCHA được xác minh.
+
+## Nguyên nhân HTTP 403 khi đăng nhập — đã xác định 10/10/2026
+
+Body 403 của cổng: `{"status":403,"message":"Hệ thống phát hiện hành vi không hợp lệ. Yêu cầu đã bị chặn."}`. Cổng chặn mọi POST authenticate thiếu header `request-id` (UUID mới mỗi request, do axios interceptor của frontend gắn), trước cả bước kiểm tra CAPTCHA. `Action`/`End-Point` không bắt buộc. Thử bằng tài khoản giả + CAPTCHA sai: thiếu `request-id` → 403; có `request-id` → 401 "Mã captcha không đúng.".
+
+Đã sửa: `HttpService.SendAsync` gắn `request-id` cho mọi request. Kiểm chứng trực tiếp qua `GdtCompanyLoginPortal` với tài khoản giả: cổng trả lỗi CAPTCHA thay vì 403. Mục "Điều tra bổ sung" bên dưới là kết luận cũ trước khi tìm ra nguyên nhân.
+
+Sau khi đăng nhập được, `/api/category/dsdkts/{mst}` (cần token) không trả `tennnt` với tài khoản thật, trong khi `/api/category/public/dsdkts/{mst}/manager` trả đủ `tennnt` và địa chỉ cho cùng MST. Đã chuyển sang endpoint public/manager (frontend dùng ở `invoiceManagerCheckUser`). Địa chỉ dùng trường dự phòng như frontend: `dctstxa`→`dctsxaten`, `dctsthuyen`→`dctshuyenten`, `dctstinh`→`dctstinhten` (dữ liệu thật thường để trống mã xã, chỉ có tên xã).
+
+## Tra cứu danh sách hóa đơn — đối chiếu frontend 10/10/2026
+
+Theo chunk `1121-*.js` và `_app-*.js` (`lookupSearchPurchase`/`lookupSearchSold`, `generateSearchString`):
+
+- `GET /api/{query|sco-query}/invoices/{purchase|sold}?sort=tdlap:desc&size=N&search=...&state=<cursor>`; trả `datas`, `total`, `state`. `sco-query` là hóa đơn máy tính tiền.
+- `search` dạng `tdlap=ge=dd/MM/yyyyT00:00:00;tdlap=le=dd/MM/yyyyT23:59:59`. Form giới hạn khoảng ngày khoảng 30 ngày, nên `GdtInvoicePortalAdapter` chia theo tháng dương lịch.
+- Form mua vào bắt chọn `ttxly` (chỉ cho 5/6/8, mặc định 5), nhưng API chấp nhận bỏ lọc và trả đủ cả ba (xem mục đo 13/10/2026), nên adapter không gửi `ttxly`. Bán ra mặc định "Tất cả", không gửi `ttxly`.
+- Cột: `nbmst/nbten`, `nmmst/nmten|nmtnmua`, `tgtcthue`, `tgtthue`, `tgtttbso`, `tthai` (1 mới, 2 thay thế, 3 điều chỉnh, 4 bị thay thế, 5 bị điều chỉnh, 6 bị hủy).
+- Kết thúc phân trang khi `state` rỗng hoặc đã đủ `total`. `tdlap` được hiểu là UTC và quy về ngày UTC+7.
+
+- Xuất XML (`handleExportXML` → `exportXml`): `GET /api/{query|sco-query}/invoices/export-xml?nbmst&khmshdon&khhdon&shdon`, phản hồi là blob được lưu thành `invoice.zip`. Frontend chặn với "Không tồn tại hồ sơ gốc" khi dòng không có `hsgoc`. Adapter đọc `invoice.xml` trong zip (giới hạn 20 MB) và hiện trường `message` của cổng khi lỗi.
+
+- Bản PDF trên cổng không phải file tải về: nút "In hóa đơn" gọi `GET /api/{query|sco-query}/invoices/detail?nbmst&lhdon&khhdon&shdon&khmshdon`, dựng component ViewInvoice (chunk 9822, CSS `styles__ViewInvoiceWrap`, ảnh `/static/images/viewinvoice-bg.jpg`, `sign-check.jpg`) rồi gọi `window.print()`. Quét 134 file JS của cổng không có endpoint trả PDF hóa đơn. URL người dùng quan sát khi xem hóa đơn (10/10/2026): `/api/query/invoices/detail?nbmst=4601602905&khhdon=C26TTP&shdon=401&khmshdon=1` — không có `lhdon`, trùng với URL adapter tạo (test `GetDetailAsync_SendsPrintParameters_LikePortalViewInvoice`). Phản hồi là JSON, được lưu cạnh PDF (`.json`). `PortalInvoicePrinter` dựng lại mẫu này (mẫu GTGT/bán hàng kèm QR `qrcode` mức L; đã đối chiếu với ảnh "Xem hóa đơn" C26TTP/401 do người dùng cung cấp; chưa có phần riêng của loại kiêm tờ khai hoàn thuế) và in PDF bằng Edge headless.
+
+Chưa chạy tra cứu/xuất XML thật với phiên đăng nhập (cần CAPTCHA do người dùng nhập); nội dung thật của `invoice.zip` chưa được xác nhận. Test offline: `GdtInvoicePortalAdapterTests`.
+
+## Đăng nhập được nhưng không tải được danh sách — đo trực tiếp 13/10/2026
+
+Người dùng nhập CAPTCHA, công cụ chẩn đoán đăng nhập bằng mật khẩu đã lưu và chỉ gọi API tra cứu danh sách. Không lưu token/mật khẩu.
+
+- Buổi sáng `/api/query` trả trong dưới 1,5 giây. `/api/sco-query` (HĐ máy tính tiền) thì nhiều lần liền không phản hồi trong 30 giây. Khi chờ 90 giây, gateway của cổng tự trả 504 sau 60 giây, có lần trả 500. Những lần trả được đều dưới 4,5 giây, và gọi lại thường có kết quả ngay.
+- Hiện tượng treo giống nhau với HTTP/1.1 dùng lại kết nối, HTTP/1.1 mở kết nối mới mỗi request và HTTP/2, nên lỗi nằm ở phía server, không phải do cách ứng dụng kết nối. Khi chưa đăng nhập, cả hai endpoint trả 403 trong dưới 0,2 giây.
+- Buổi chiều `/api/query` cũng chậm: các lần thành công mất 12–25 giây, nhiều request vượt quá 30 giây. Trình duyệt không tự đặt timeout mà chờ tới giới hạn 60 giây của gateway, nên trên web vẫn tải được, chỉ chậm hơn.
+- Nguyên nhân ứng dụng cũ thất bại:
+  - Mỗi request bị cắt ở 30 giây và chỉ thử tối đa 4 lần mỗi tháng; một tháng lỗi là hủy cả lượt.
+  - Circuit breaker dùng chung mở sau 5 lần lỗi liên tiếp, chặn luôn cả `/api/query`.
+  - Lỗi timeout bị báo là "Đã hủy".
+  - Mua vào gọi 3 lần cho mỗi tháng (ttxly 5/6/8) ở cả hai nguồn.
+- Mua vào không gửi `ttxly`: API chấp nhận. Tháng 01/2026 trả 120 hóa đơn, đúng bằng 92 (ttxly 5) + 28 (ttxly 6) + 0 (ttxly 8). Mới đối chiếu một tháng; lần đối chiếu cả năm bị dừng giữa chừng vì cổng quá tải.
+- Khoảng ngày dài hơn 1 tháng: HTTP 400 "Khoảng thời gian tìm kiếm không được lớn hơn 1 tháng". Vẫn phải chia theo tháng.
+
+Đã sửa:
+- `/api/query` chờ tối đa 65 giây mỗi lần thử, giống trình duyệt.
+- `/api/sco-query` dùng client riêng: timeout 20 giây, retry nhanh 2 lần, circuit riêng.
+- Tháng nào vẫn lỗi sau khi retry thì bị bỏ qua và báo "CHƯA ĐỦ" kèm tháng và nguồn; các tháng đã tải vẫn được giữ.
+- Ô "Loại HĐ" giới hạn luôn nguồn được tra trên cổng, nên chọn "HĐ điện tử" sẽ không gọi `sco-query`.
+- Lỗi timeout và lỗi circuit breaker giờ có thông báo riêng.
+- Bản sửa trung gian (`sco-query` 10 giây, `query` 30 giây) tải được cả năm 2026 cả hai chiều với tài khoản thật lúc cổng chậm: bán ra 410, mua vào 605 hóa đơn, phần máy tính tiền được báo thiếu theo từng tháng. Lượt tiếp theo, chỉ tra HĐ điện tử, vẫn thất bại vì tháng 10 timeout 4 lần liền ở mốc 30 giây. Do đó bản cuối tăng timeout lên 65 giây và cho phép bỏ qua tháng ở cả hai nguồn. Bản cuối mới kiểm bằng test offline, chưa đo trên cổng thật.
+
+## Vì sao trang web nhanh mà ứng dụng chậm — đo trực tiếp 13/10/2026 (chiều)
+
+Trang `/tra-cuu/tra-cuu-hoa-don`, mỗi lần bấm Tìm kiếm:
+- chỉ gửi 1 request: 1 tháng, 1 chiều, tab đang mở (mặc định "Hóa đơn điện tử"), 15 dòng/trang;
+- `sco-query` chỉ được gọi khi người dùng bấm sang tab máy tính tiền;
+- axios interceptor gắn `request-id`, `Action` (`encodeURIComponent("Tìm kiếm (hóa đơn bán ra)")`…, trang sau thì rỗng), `End-Point` (`/tra-cuu/tra-cuu-hoa-don`) và `Accept-Language: vi`;
+- `search` được ghép thẳng vào URL, không mã hóa.
+
+Đo tuần tự 9 tháng bán ra (`query`), mỗi tháng gọi cả ba kiểu, xoay vòng thứ tự để loại ảnh hưởng của bộ đệm:
+
+| Kiểu request | Trung vị | Trung bình | Lỗi |
+|---|---|---|---|
+| Ứng dụng cũ: size 50, `search` mã hóa, không `Action`/`End-Point` | 20,4 giây | 16,5 giây | 2 lần HTTP 500 sau khoảng 27 giây |
+| Như trình duyệt, size 50 | 2,0 giây | 4,9 giây | 1 lần HTTP 500 |
+| Như trình duyệt, size 15 | 0,8 giây | 3,9 giây | 0 |
+
+Trường `time` mà cổng trả về gần bằng tổng thời gian, tức là chính cổng xử lý request kiểu cũ chậm hơn. Chưa tách được yếu tố nào quyết định (header hay cách mã hóa), nên ứng dụng làm theo trình duyệt ở cả hai điểm.
+
+Các ghi nhận khác:
+- `size` > 50: HTTP 500 "findInvoicePurchase.size: phải nhỏ hơn hoặc bằng 50".
+- Gửi song song 4 request: 3/8 request bị HTTP 429 ngay lập tức. Vì vậy ứng dụng giữ cách gửi lần lượt.
+- `sco-query` gửi như trình duyệt: 2,0 và 2,6 giây (mới thử 2 request).
+
+Đã sửa:
+- `GdtInvoicePortalAdapter` gửi `Action`, `End-Point`, `Referer`, `Accept-Language: vi` và `search` không mã hóa cho tra cứu, chi tiết và xuất XML.
+- User-Agent đổi sang chuỗi Chrome đầy đủ.
+
+## Song song và hiện dần — đo trực tiếp 13/10/2026 (chiều muộn)
+
+Đo đúng luồng của ứng dụng: cả năm 2026, hai chiều chạy cùng lúc, mọi nguồn. Kết quả 1.130 hóa đơn (mua vào 718, bán ra 412), không tháng nào bị bỏ qua.
+
+| PortalConcurrency | Tổng thời gian | Số request | HTTP 429 | Hóa đơn đầu tiên hiện sau |
+|---|---|---|---|---|
+| 2 | 209 giây | 62 | 0 | 0,3 giây |
+| 1 (tuần tự) | 206 giây | 55 | 0 | 2,2 giây |
+
+- Lúc đo, cổng đang quá tải: mỗi request mất 10–40 giây, có lỗi 500 "Row retrieval response timeout of 10000, missing responses from nodes". Khi chính server là điểm nghẽn, gửi song song không rút ngắn tổng thời gian.
+- Lúc cổng rảnh (lần đo trước), 4 request song song xong trong 3,5 giây so với 10 giây nếu chạy lần lượt.
+- Song song 2 không gây 429, nên giữ mặc định 2.
+- Lợi ích rõ nhất là hiện dần, tháng mới nhất trước: hóa đơn đầu tiên lên bảng sau 0,3 giây.
+- `sco-query` mua vào có dữ liệu ở tháng 01 và 03/2026, nên không được bỏ qua nguồn máy tính tiền theo mặc định.
+
+## "Tổng kết quả thay đổi giữa các trang" — đo trực tiếp 17/10/2026
+
+Tài khoản 4601637506 (nhiều HĐ máy tính tiền bán ra). Trong ngày, app báo lỗi này 7 lần liền khi tìm cả năm, trong khi trang web vẫn hiện danh sách vì frontend chỉ lấy `total` của trang mới nhất, không kiểm tra.
+
+- `/api/query` (HĐ điện tử): `total` giống nhau ở mọi trang và mọi lượt; đi hết cursor ra đúng `total`.
+- `/api/sco-query` (HĐ máy tính tiền): cổng có hai nguồn dữ liệu, mỗi request rơi ngẫu nhiên vào một nguồn (khoảng 57% vào nguồn thiếu). `total` theo nguồn đã trả, nên nhảy giữa hai giá trị, ví dụ 01/2026 là 424/316, 10/2026 là 458/368.
+  - Nguồn thiếu thiếu khoảng 25% số dòng ở mọi tháng, kể cả 12/2025.
+  - Nguồn thiếu luôn là tập con của nguồn đủ (đối chiếu id ở 4 tháng mua vào). Các dòng chỉ có ở nguồn đủ là hóa đơn bình thường (`tthai` 1, `ttxly` 8).
+  - Không phân biệt được nguồn qua header, cấu trúc JSON hay nội dung dòng.
+- Đi cursor bình thường trên `sco-query` ra tập khác nhau mỗi lượt, ví dụ 09/2026 lần đầu 548, lần sau 577, vì cursor của nguồn này dùng tiếp ở nguồn kia. Cách 15 dòng/trang của web cũng vậy: 10/2026 được 426 trên 458.
+- Đi cursor chỉ nhận trang có `total` cao nhất (trang thấp hơn thì gọi lại đúng cursor đó, thấy `total` cao hơn thì đi lại từ đầu): 10/2026 hai lượt đều đúng 458, cùng một tập.
+
+Đã sửa:
+- `InvoicePagination.CollectAsync` chỉ nhận trang có `total` cao nhất như trên, thay vì hủy cả lượt khi `total` đổi. Cũng nhờ vậy, hóa đơn mới phát sinh giữa chừng làm `total` tăng thì app đi lại tháng đó.
+- `sco-query` lấy ít nhất 10 phản hồi mỗi phần. Phần nhỏ (1 trang) chỉ biết có nguồn đủ khi một phản hồi trả `total` cao hơn; xác suất sót còn khoảng 0,57^10 ≈ 0,4% mỗi phần bị lệch.
+- Vẫn 429 sau khi đã retry thì bỏ tháng đó và báo "CHƯA ĐỦ", không hủy cả lượt.
+
+Kiểm chứng bằng `SearchAsync` mới, cả năm 2026:
+- Lượt 1: mua vào 917 (HĐ điện tử 877 + HĐ máy tính tiền 40), bán ra 7.558 (1.842 + 5.716), đúng tổng các `total` cao nhất. Lượt này gửi 462 request (bản cũ khoảng 80); bán ra mất 265 giây.
+- Lượt 2 ngay sau: bán ra 7.584, tức thêm đúng số hóa đơn mới phát sinh trong lúc đo. Mua vào hỏng vì 429 sau nhiều lượt đo liên tiếp; lỗi 429 này dẫn tới thay đổi thứ ba ở trên.
+
+Tốc độ, cùng ngày:
+- Hóa đơn hiện theo từng trang ngay khi về, không chờ xong cả tháng.
+- Mẫu kiểm tra HĐ máy tính tiền chỉ gửi sau khi mọi phần đã tải xong lượt đầu, và dừng ngay khi đã thấy hai `total` khác nhau.
+- Đo theo luồng app, hai chiều chạy cùng lúc:
+
+| Kỳ tìm | Hóa đơn đầu tiên | Đủ danh sách | Xong kiểm tra | Request | 429 |
+|---|---|---|---|---|---|
+| 10/2026 (730 HĐ) | 0,4 giây | 10,2 giây | 11,6 giây | 33 | 1 |
+| Cả năm 2026 (8.501 HĐ) | 0,3 giây | 280 giây | 280 giây | 411 | 33 |
+
+- Giới hạn là tần suất cổng cho phép: khoảng 3 request/giây, nhanh hơn thì bị 429. Nhịp 300 ms của Limiter đã sát ngưỡng này.
+- So với trang web: xem đủ 730 hóa đơn tháng 10/2026 trên web cần khoảng 51 lần chuyển trang (15 dòng/trang, 4 tab), và vẫn có thể thiếu HĐ máy tính tiền.
+
+Khi `total` của `sco-query` không còn nhảy giữa các lần gọi, đặt `CashRegisterSamples` về 1.
+
+## Kiểm chứng trực tiếp link xem hóa đơn — 10/10/2026
+
+Người dùng tự nhập CAPTCHA; đăng nhập một lần bằng tài khoản doanh nghiệp, gọi đúng `/api/query/invoices/detail?nbmst=4601602905&khhdon=C26TTP&shdon=401&khmshdon=1`: HTTP 200, `Content-Type: application/json`, 4.328 byte, 148 trường. Không có file/đường dẫn PDF trong phản hồi; PDF là bản in của component ViewInvoice. Các trường bộ in dùng đều có mặt (`qrcode` 120 ký tự, `tdlap` UTC, `pban` 2.1.0, không có `lhdon`, `nbcks` là JSON có `Subject` chứa `CN=` và `SigningTime`). PDF dựng từ phản hồi thật khớp ảnh "Xem hóa đơn" trên cổng. Không lưu token/mật khẩu.
+
+## Các endpoint trong tài liệu AI Agent
+
+| Endpoint giả định | Tình trạng |
+| --- | --- |
+| `GET /api/captcha` | Đã nhận HTTP 200 và đối chiếu frontend; chưa có cam kết API tích hợp bên thứ ba |
+| `POST /api/auth/login` | Chưa xác minh body/schema, JWT, TTL, cookies |
+| `GET /api/invoice/search` | Chưa xác minh query/pagination/filter, quyền truy cập |
+| `GET /api/invoice/export-xml?id=...` | Chưa xác minh route/file encoding/quyền truy cập |
+
+Không hardcode các route này trong Core, không truyền dữ liệu thật tới server thử nghiệm chưa được phép. `IInvoicePortalAdapter` chỉ là interface.
+
+## Điều tra bổ sung HTTP 403 — 10/10/2026
+
+Đã đọc lại trang chủ và JavaScript công khai từ cổng, đều HTTP 200. Trang vẫn dùng `_app-b5260239d5b2ea83.js`; nội dung khớp bản lưu tại `artifacts/portal-verification`. Không gửi thêm POST authenticate và không đọc lại file tài khoản trong lần điều tra này.
+
+Các kết luận có bằng chứng:
+
+- Lần đăng nhập thật trước dừng tại authenticate (403), chưa nhận token, chưa gọi profile. Không có bằng chứng đây là lỗi quyền đọc hóa đơn.
+- Mã OCR lần đó có confidence 0. Đây là nghi vấn cần loại trừ bằng nhập tay mã mới trong đúng phiên; không phải bằng chứng CAPTCHA chắc chắn sai.
+- `GdtCompanyLoginPortal.SendAsync` trước đây bỏ nội dung lỗi. Frontend chính thức đọc `response.data.message` và `details`, trong khi công cụ chẩn đoán cũ chỉ tìm vài từ trong chuỗi JSON thô và trường `code` dạng số. JSON có escape Unicode cũng làm tìm từ trong chuỗi thô thiếu tin cậy. Không thể khôi phục lý do cụ thể của lần cũ vì không lưu body.
+- Frontend gửi `request-id`, `Action`, `End-Point`; ứng dụng hiện chưa gửi các header này. Đây chỉ là khác biệt đã quan sát, chưa chứng minh header nào bắt buộc hoặc gây 403. Không thay header để suy đoán cách vượt lớp bảo vệ.
+- Phiên trình duyệt đang mở không chứng minh một lần đăng nhập mới bằng mật khẩu hiện tại sẽ thành công. Ứng dụng không tự chia sẻ cookie/token với trình duyệt.
+
+Đã sửa source và build Release: phân loại các trường lỗi JSON thành gợi ý CAPTCHA, thông tin đăng nhập, tài khoản khóa, phản hồi HTML hoặc chưa rõ nguyên nhân. Chỉ hiển thị gợi ý cố định, không đưa payload/mật khẩu/token vào thông báo hoặc log. Không thử lại POST. OCR dưới 0.5 không tự điền ô mã; điểm confidence không phải xác suất nhận đúng. 24 test liên quan đăng nhập/OCR đạt, không lỗi hoặc bỏ qua. ZIP demo cũ chưa được đóng gói lại với bản sửa này.
+
+### Hướng xử lý khi muốn tránh đăng nhập lặp lại
+
+1. Với luồng hiện tại: dùng bản build mới, lấy CAPTCHA trong ứng dụng và nhập tay đúng ảnh. Nếu người dùng chủ động thử đăng nhập, đọc gợi ý phân loại; không lặp lại liên tục khi 403.
+2. Nếu ứng dụng đã đăng nhập thành công: lưu thông tin và dùng lại phiên còn hiệu lực theo doanh nghiệp. Nút dùng lại phiên không nhập phiên Chrome và không giúp khi ứng dụng chưa từng nhận token.
+3. Hướng cần triển khai: WebView2 mở trang HĐĐT chính thức để người dùng tự đăng nhập/xác thực, giữ phiên riêng của ứng dụng, rồi kiểm chứng cách dùng phiên đó để đọc hồ sơ và hóa đơn. Nếu chuyển token hợp lệ vào runtime, phải xác minh MST qua server trước khi gắn vào doanh nghiệp, chỉ giữ trong RAM và xóa khi đăng xuất. Chưa có WebView2/session bridge trong bản hiện tại, chưa chứng minh cổng hỗ trợ luồng này.
+4. Để demo/nghiệp vụ offline ngay: tải XML bằng phiên website hợp lệ, nhập qua **Nhập XML Offline**; không cần đăng nhập cổng trong ứng dụng.
+
+Không có cơ chế đăng nhập mới không CAPTCHA được xác minh. Không giả token, không coi 403 là thành công và không vô hiệu hóa bước xác thực. Muốn xác định chính xác lỗi còn lại cần phản hồi lỗi từ lần thử do người dùng chủ động thực hiện; không chia sẻ password, Authorization, Cookie hoặc HAR chưa che dữ liệu.
+
+Nguồn frontend công khai: https://hoadondientu.gdt.gov.vn/_next/static/chunks/pages/_app-b5260239d5b2ea83.js
+
+## Quy trình tích hợp có trách nhiệm
+
+1. Tìm API/tài liệu chính thức hoặc phương thức tích hợp được nhà cung cấp/cơ quan Thuế cho phép. Đối với cổng chỉ hỗ trợ thao tác người dùng, ưu tiên quy trình có người dùng xác thực và CAPTCHA.
+2. Chỉ thử với MST/tài khoản mà tổ chức có quyền quản lý, có chấp thuận và đáp ứng chính sách sử dụng.
+3. Lưu tài liệu request/response đã che thông tin nhạy cảm, đối chiếu schema, pagination, timezone, trạng thái hóa đơn.
+4. Thử giới hạn tốc độ/rate limiting theo hướng dẫn bên cung cấp; backoff lỗi 429, 503 theo `Retry-After` ở giai đoạn adapter.
+5. Chứng minh cookie/session/token được tách theo MST *và theo portal* (E-Invoice khác ETax) trước khi deploy.
+6. Quy trình không cho bên thứ ba nhận password/cookie/token/captcha của doanh nghiệp mà thiếu cơ chế bảo vệ và chấp thuận phù hợp.
+7. Với PDF NCC, whitelist provider, chống SSRF/redirect và tải từ nguồn chính thức; không tự duyệt URL không tin cậy lấy từ XML.
+
+## Lưu ý nghiệp vụ/tuân thủ
+
+- Nghị định 123/2020/NĐ-CP, Nghị định 70/2025/NĐ-CP, Thông tư 32/2025/TT-BTC là căn cứ được đưa vào thiết kế xử lý hóa đơn; kiểm tra văn bản sửa đổi sau ngày phát hành.
+- Nghị quyết 204/2025/QH15 và Nghị định 174/2025/NĐ-CP liên quan giảm VAT 2% từ 01/07/2025 đến 31/12/2026.
+- Thông tin cảnh báo MST/địa chỉ không đồng nghĩa kết luận hóa đơn bất hợp pháp; cần bằng chứng, thời điểm dữ liệu và đánh giá của kế toán.
+
+Tham khảo:
+- https://chinhphu.vn/?classid=1&docid=213179&pageid=27160
+- https://chinhphu.vn/?classid=0&docid=213855&pageid=27160
+- https://xaydungchinhsach.chinhphu.vn/toan-van-nghi-quyet-so-204-2025-qh15-ve-giam-thue-gia-tri-gia-tang-119250628082120511.htm
+- https://vanban.chinhphu.vn/?classid=1&docid=214310&pageid=27160&typegroupid=4
