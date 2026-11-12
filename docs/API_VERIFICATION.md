@@ -134,6 +134,20 @@ Tốc độ, cùng ngày:
 
 Khi `total` của `sco-query` không còn nhảy giữa các lần gọi, đặt `CashRegisterSamples` về 1.
 
+## HĐ máy tính tiền bắt CAPTCHA, tối đa 10 ngày — đọc frontend 12/11/2026
+
+Người dùng báo: cổng chỉ cho tra HĐ máy tính tiền tối đa 10 ngày mỗi lần, và mỗi lần tải phải nhập một mã CAPTCHA. Đã đọc JavaScript công khai hiện hành (`_app-755f01fff0623a8a.js`, `1121-c1db58774eef5d85.js`, `1408-63a82fc1d6229166.js`):
+
+- Tab máy tính tiền (`activeTab == 2`) gọi `withCaptcha` trước mỗi lần Tìm kiếm, mỗi lần chuyển trang (`handleLoad`) và mỗi lần xuất Excel. Hộp thoại (module 74762) lấy `GET /api/captcha` (`captchaGet`, không gắn token) rồi trả `{ckey: key, cvalue}`.
+- `lookupSearchPurchase`/`lookupSearchSold` gọi `sendGet(url, captcha, jwt, headers)`. Axios gửi `ckey`/`cvalue` hai lần: trên query string (tham số `params`) và trong header (vì `headers` được ghép từ `{Action}` và chính đối tượng captcha).
+- HĐ điện tử (`query`), xem chi tiết và xuất XML không cần CAPTCHA.
+- Form vẫn đặt khoảng ngày 30 ngày (`days:30`), nên giới hạn 10 ngày nằm ở phía server. App lấy 10 ngày tính cả hai đầu (`CashRegisterWindowDays`).
+
+Chưa kiểm chứng trên cổng thật:
+- Body khi nhập sai CAPTCHA. App nhận diện mọi lỗi 4xx có `message`/`details` nhắc tới captcha/mã xác thực. Lần đăng nhập trước, cổng trả 401 "Mã captcha không đúng.". Lỗi 401 loại này không làm mất phiên.
+- Thông báo lỗi khi tra quá 10 ngày.
+- Nguồn dữ liệu `sco-query` còn lệch như đo 17/10/2026 hay không. Bỏ lấy nhiều mẫu vì mỗi mẫu tốn một CAPTCHA. Phân trang vẫn chỉ nhận trang có `total` cao nhất.
+
 ## Kiểm chứng trực tiếp link xem hóa đơn — 10/10/2026
 
 Người dùng tự nhập CAPTCHA; đăng nhập một lần bằng tài khoản doanh nghiệp, gọi đúng `/api/query/invoices/detail?nbmst=4601602905&khhdon=C26TTP&shdon=401&khmshdon=1`: HTTP 200, `Content-Type: application/json`, 4.328 byte, 148 trường. Không có file/đường dẫn PDF trong phản hồi; PDF là bản in của component ViewInvoice. Các trường bộ in dùng đều có mặt (`qrcode` 120 ký tự, `tdlap` UTC, `pban` 2.1.0, không có `lhdon`, `nbcks` là JSON có `Subject` chứa `CN=` và `SigningTime`). PDF dựng từ phản hồi thật khớp ảnh "Xem hóa đơn" trên cổng. Không lưu token/mật khẩu.

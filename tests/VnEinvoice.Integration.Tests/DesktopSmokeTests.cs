@@ -46,7 +46,9 @@ public class DesktopSmokeTests
                 var account = new AccountProfile { TaxCode = "0100000002", BusinessName = "DOANH NGHIỆP KIỂM THỬ" };
                 var invoice = new XmlInvoiceParserService().Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures/invoice.xml")), account);
                 using var login = new CaptchaLoginViewModel(new OfflineLoginPortal(), account, new OfflineOcr());
-                Window[] dialogs = [new LoginDialog(settings), new AccountDialog { DataContext = new AccountEditorViewModel(account) }, new InvoiceDialog { DataContext = new InvoiceRow(invoice) }, new ImportPreviewDialog([new(2, account.TaxCode, account.BusinessName, "", "", false)]), new CaptchaDialog(login)];
+                var searchCaptcha = new SearchCaptchaViewModel(new(InvoiceDirection.Outgoing, "hóa đơn máy tính tiền bán ra • 01/10–10/10/2026 • trang 1", 3, "Cổng Thuế báo mã CAPTCHA chưa đúng hoặc đã hết hạn. Nhập mã trong ảnh mới.",
+                    _ => Task.FromResult(new VnEinvoice.Core.Abstractions.SearchCaptcha("synthetic-key", "<svg viewBox=\"0,0,200,40\"><path d=\"M10 10 L30 10 L30 30 Z\" fill=\"#000\"/></svg>"))), account.BusinessName, 3, 2, new OfflineOcr());
+                Window[] dialogs = [new LoginDialog(settings), new AccountDialog { DataContext = new AccountEditorViewModel(account) }, new InvoiceDialog { DataContext = new InvoiceRow(invoice) }, new ImportPreviewDialog([new(2, account.TaxCode, account.BusinessName, "", "", false)]), new CaptchaDialog(login), new SearchCaptchaDialog(searchCaptcha)];
                 foreach (var dialog in dialogs) { dialog.WindowStartupLocation = WindowStartupLocation.Manual; dialog.Left = -20000; dialog.Top = -20000; dialog.ShowInTaskbar = false; dialog.Show(); dialog.UpdateLayout(); Pump(); Render(dialog, Path.Combine(artifacts, dialog.GetType().Name + ".png")); dialog.Close(); }
                 Assert.Empty(trace.Errors); window.Close(); app.Shutdown();
                 PresentationTraceSources.DataBindingSource.Listeners.Remove(trace);

@@ -335,34 +335,71 @@ public partial class MainViewModel(WorkspaceDatabase db, ExcelService excel, Job
             else if (!i.HasXml) row.Status = PortalInvoiceRow.NoXml;
             return row;
         }
-        // Hóa đơn hiện ngay từng trang như trang web, không chờ cả phần (tháng × loại HĐ × chiều).
-        var parts = ((to.Year - from.Year) * 12 + to.Month - from.Month + 1) * (origins?.Length ?? 2) * directions.Length;
+        // Hóa đơn hiện ngay từng trang như trang web, không chờ cả phần. Số phần do adapter báo đầu lượt
+        // (tháng HĐ điện tử + kỳ 10 ngày HĐ máy tính tiền, kỳ đã tải gần đây được dùng lại không cần CAPTCHA).
+        var parts = 0; var captchaParts = 0;
         var rows = new List<PortalInvoiceRow>(); var done = 0; var clock = Stopwatch.StartNew(); var shownAt = -1000L; var unshown = false;
         var progress = new Progress<InvoiceSearchProgress>(p =>
         {
             if (ct.IsCancellationRequested) return; // lượt đã bị thay hoặc đã đổi doanh nghiệp
-            if (p.PartLoaded) { done++; ProgressValue = done * 100.0 / parts; }
+            parts += p.PlannedParts; captchaParts += p.CaptchaParts;
+            if (p.PartLoaded) done++;
+            ProgressValue = parts == 0 ? 0 : done * 100.0 / parts;
             if (p.Found.Count > 0) { rows.AddRange(p.Found.Select(NewRow)); unshown = true; }
             // Vẽ lại bảng tối đa 1 lần/giây (mỗi lần vẽ lại DataGrid cuộn về đầu); hóa đơn đầu tiên hiện ngay.
             if (unshown && (p.PartLoaded || clock.ElapsedMilliseconds - shownAt >= 1000)) { ShowPortalRows(rows); shownAt = clock.ElapsedMilliseconds; unshown = false; }
-            Message = done < parts || origins?.Contains(GdtInvoicePortalAdapter.CashRegister) == false
-                ? $"Đang tải {done}/{parts} phần (tháng × loại HĐ × chiều), tháng mới nhất trước • đã có {rows.Count} hóa đơn • vẫn lọc, tích chọn, xuất PDF được"
-                : $"Đã có {rows.Count} hóa đơn • đang kiểm tra lại HĐ máy tính tiền (cổng có nguồn dữ liệu thiếu, có thể thêm vài hóa đơn) • vẫn lọc, tích chọn, xuất PDF được";
+            Message = $"Đang tải {done}/{parts} phần (tháng HĐ điện tử, kỳ 10 ngày HĐ máy tính tiền), mới nhất trước • đã có {rows.Count} hóa đơn"
+                + (captchaParts > 0 ? $" • HĐ máy tính tiền: {captchaParts} kỳ cần nhập CAPTCHA" : "") + " • vẫn lọc, tích chọn, xuất PDF được";
         });
+        var captcha = CashRegisterCaptcha(account);
         // Hai chiều cùng chạy; số request đồng thời do Limiter của runtime giới hạn.
-        Task<InvoiceSearchResult[]> Search() => Task.WhenAll(directions.Select(d => portalAdapter.SearchAsync(account.Id, DateOnly.FromDateTime(from), DateOnly.FromDateTime(to), d, ct, progress, origins)));
+        Task<InvoiceSearchResult[]> Search() => Task.WhenAll(directions.Select(d => portalAdapter.SearchAsync(account.Id, DateOnly.FromDateTime(from), DateOnly.FromDateTime(to), d, ct, progress, origins, captcha)));
         portalAll = []; portalScope = (from, to, DirectionIndex, PortalSourceIndex); ApplyPortalFilter(); PortalSelectAll = false;
         InvoiceSearchResult[] results;
         try { results = await Search(); }
-        // Phiên hết hạn giữa chừng: hỏi CAPTCHA rồi tải lại từ đầu; bỏ phần đã hiện để không cộng trùng.
-        catch (AuthenticationRequiredException) { if (!LoginPortal(account)) return; rows.Clear(); done = 0; results = await Search(); }
-        var skipped = directions.Zip(results).SelectMany(p => p.Second.Skipped.Select(month => (p.First == InvoiceDirection.Incoming ? "mua vào " : "bán ra ") + month)).ToList();
+        // Phiên hết hạn giữa chừng: hỏi CAPTCHA rồi tải lại từ đầu; bỏ phần đã hiện để không cộng trùng (kỳ HĐ máy tính tiền đã xong được dùng lại).
+        catch (AuthenticationRequiredException) { if (!LoginPortal(account)) return; rows.Clear(); done = 0; parts = 0; captchaParts = 0; results = await Search(); }
+        var skipped = directions.Zip(results).SelectMany(p => p.Second.Skipped.Select(part => (p.First == InvoiceDirection.Incoming ? "mua vào " : "bán ra ") + part)).ToList();
         ShowPortalRows(rows); PortalElapsed = clock.Elapsed.ToString(@"mm\:ss\.ff");
         var count = portalAll.Count;
         if (skipped.Count == 0) { Message = $"Đã tải đủ {count} hóa đơn của {account.BusinessName} từ {from:dd/MM/yyyy} đến {to:dd/MM/yyyy}."; return; }
-        Message = $"Đã tải {count} hóa đơn nhưng CHƯA ĐỦ — cổng Thuế quá tải/không phản hồi ở: {string.Join(", ", skipped)}. Bấm Tìm kiếm để thử lại (cổng thường chậm giờ cao điểm)."
-            + (skipped.Any(s => s.Contains("máy tính tiền")) ? " Nếu doanh nghiệp không có HĐ máy tính tiền, chọn Loại HĐ = HĐ điện tử để tải nhanh hơn." : "");
+        // Bỏ qua CAPTCHA có thể làm hàng chục kỳ bị thiếu: gộp thành một dòng thay vì liệt kê từng kỳ.
+        var noCaptcha = skipped.Count(s => s.Contains(GdtInvoicePortalAdapter.NoCaptchaNote)); var failed = skipped.Where(s => !s.Contains(GdtInvoicePortalAdapter.NoCaptchaNote)).ToList();
+        Message = $"Đã tải {count} hóa đơn nhưng CHƯA ĐỦ."
+            + (failed.Count > 0 ? $" Cổng Thuế quá tải/không phản hồi ở: {string.Join(", ", failed)}. Bấm Tìm kiếm để thử lại (cổng thường chậm giờ cao điểm; kỳ HĐ máy tính tiền đã tải đủ được dùng lại, không phải nhập lại CAPTCHA)." : "")
+            + (noCaptcha > 0 ? $" {noCaptcha} kỳ HĐ máy tính tiền chưa tra vì đã bỏ qua CAPTCHA. Nếu doanh nghiệp không có HĐ máy tính tiền, chọn Loại HĐ = HĐ điện tử để không phải nhập CAPTCHA." : "");
         System.Windows.MessageBox.Show(Message, "VN E-Invoice", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+    }
+    private readonly CaptchaOcrService captchaOcr = new();
+    /// <summary>
+    /// Hỏi CAPTCHA tra cứu HĐ máy tính tiền: hai chiều chạy song song nhưng chỉ mở một hộp thoại mỗi lúc, lần lượt theo thứ tự yêu cầu.
+    /// Adapter cho người dùng nhập mã kế tiếp trong lúc request trước đang chạy. Bỏ qua một lần thì bỏ qua cả lượt tìm (cả hai chiều).
+    /// </summary>
+    private SearchCaptchaSolver CashRegisterCaptcha(AccountProfile account)
+    {
+        var gate = new SemaphoreSlim(1, 1); var declined = false; var answered = 0;
+        var remaining = new System.Collections.Concurrent.ConcurrentDictionary<InvoiceDirection, int>();
+        return async (request, ct) =>
+        {
+            remaining[request.Direction] = request.Remaining;
+            await gate.WaitAsync(ct);
+            try
+            {
+                if (declined) return null;
+                var answer = await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    var vm = new SearchCaptchaViewModel(request, $"{account.BusinessName} • MST {account.TaxCode}", remaining.Values.Sum(), answered, captchaOcr);
+                    var dialog = new SearchCaptchaDialog(vm) { Owner = System.Windows.Application.Current.MainWindow };
+                    // Dừng tìm kiếm (Hủy tác vụ, đổi doanh nghiệp, bấm Tìm kiếm lại) thì đóng hộp thoại đang mở.
+                    using var stop = ct.Register(() => dialog.Dispatcher.BeginInvoke(() => { if (dialog.IsVisible) dialog.Close(); }));
+                    return dialog.ShowDialog() == true ? vm.Answer : null;
+                });
+                ct.ThrowIfCancellationRequested();
+                if (answer == null) declined = true; else answered++;
+                return answer;
+            }
+            finally { gate.Release(); }
+        };
     }
     /// <summary>DistinctBy: chặn trùng nếu một phần được báo lại sau khi đăng nhập lại giữa chừng.</summary>
     private void ShowPortalRows(IEnumerable<PortalInvoiceRow> rows)

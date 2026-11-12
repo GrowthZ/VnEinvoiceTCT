@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1 — 12/11/2026 — HĐ máy tính tiền theo quy định mới của cổng
+
+- Cổng Thuế giờ chỉ cho tra HĐ máy tính tiền tối đa 10 ngày mỗi lần, và mỗi request (kể cả từng trang) phải kèm CAPTCHA. App chia kỳ đã chọn thành các kỳ 10 ngày liền nhau, nên số CAPTCHA là ít nhất: 10 kỳ/quý, 37 kỳ/năm.
+- Hộp thoại CAPTCHA riêng cho tra cứu: OCR điền sẵn mã gợi ý, người dùng kiểm tra rồi bấm Enter. Trong lúc request trước đang chạy, người dùng nhập luôn mã kế tiếp. Hai chiều mua vào/bán ra dùng chung một hàng đợi hộp thoại.
+- HĐ điện tử vẫn tải song song, không phải chờ CAPTCHA.
+- Bấm "Bỏ qua HĐ máy tính tiền" thì không tra HĐ máy tính tiền trong cả lượt. Các kỳ bị bỏ qua được báo CHƯA ĐỦ, không bị bỏ im lặng.
+- Kỳ HĐ máy tính tiền đã tải đủ (đã kết thúc trước hôm nay) được giữ 60 phút. Tìm kiếm lại, mở rộng kỳ hoặc đăng nhập lại giữa chừng không phải nhập lại CAPTCHA cho các kỳ này.
+- Cổng báo sai CAPTCHA thì app hỏi mã mới cho đúng request đó, không coi là phiên hết hạn.
+- Bỏ việc lấy 10 mẫu cho mỗi phần HĐ máy tính tiền, vì mỗi mẫu giờ tốn một CAPTCHA.
+
 ## 0.3.0 — 21/10/2026 — Tải hóa đơn cổng Thuế
 
 - Đăng nhập cổng HĐĐT (CAPTCHA + OCR), phiên theo từng doanh nghiệp, tìm kiếm chạy nền, tải XML/PDF hàng loạt; báo cáo so sánh HĐ điều chỉnh/thay thế.

@@ -32,6 +32,8 @@ public sealed class GdtInvoicePortalAdapter(GdtPortalRuntime runtime) : IInvoice
     }
     /// <summary>query = HĐ điện tử, sco-query = HĐ có mã khởi tạo từ máy tính tiền.</summary>
     public const string Electronic = "query", CashRegister = "sco-query";
+    /// <summary>Ghi chú trong InvoiceSearchResult.Skipped cho kỳ HĐ máy tính tiền không tra vì người dùng bỏ qua CAPTCHA.</summary>
+    public const string NoCaptchaNote = "chưa nhập CAPTCHA";
     /// <summary>
     /// Gửi như trang /tra-cuu/tra-cuu-hoa-don: axios interceptor của frontend gắn Action, End-Point; search không mã hóa URL.
     /// Đo 13/10/2026, cùng tháng, cùng size 50: kiểu cũ (search mã hóa, thiếu header) được cổng xử lý trung vị 20 giây, kiểu trình duyệt 2 giây.
@@ -51,62 +53,83 @@ public sealed class GdtInvoicePortalAdapter(GdtPortalRuntime runtime) : IInvoice
     public static readonly IReadOnlyDictionary<int, string> StatusLabels = new Dictionary<int, string>() { [1] = "Hóa đơn mới", [2] = "Hóa đơn thay thế", [3] = "Hóa đơn điều chỉnh", [4] = "Hóa đơn đã bị thay thế", [5] = "Hóa đơn đã bị điều chỉnh", [6] = "Hóa đơn đã bị hủy" };
     private static readonly Dictionary<int, string> ProcessingLabels = new() { [0] = "Cục Thuế đã nhận", [1] = "Đang tiến hành kiểm tra điều kiện cấp mã", [2] = "CQT từ chối hóa đơn theo từng lần phát sinh", [3] = "Hóa đơn đủ điều kiện cấp mã", [4] = "Hóa đơn không đủ điều kiện cấp mã", [5] = "Đã cấp mã hóa đơn", [6] = "Cục Thuế đã nhận không mã", [7] = "Đã kiểm tra định kỳ HĐĐT không có mã", [8] = "Cục Thuế đã nhận hóa đơn có mã khởi tạo từ máy tính tiền" };
     /// <summary>
-    /// Mỗi (tháng × nguồn) là một phần độc lập: cổng giới hạn 1 tháng/lần và 50 dòng/trang nên đây là số request tối thiểu.
-    /// Mọi phần được khởi chạy cùng lúc, tháng mới nhất trước; số request thực sự song song do Limiter của runtime giới hạn
-    /// (PortalConcurrency mỗi MST). Một request chậm không còn chặn cả hàng, và progress báo từng trang ngay khi về để giao diện hiện dần như trang web.
+    /// HĐ điện tử: mỗi tháng dương lịch một phần (cổng trả 400 "Khoảng thời gian tìm kiếm không được lớn hơn 1 tháng").
+    /// HĐ máy tính tiền: từ 11/2026 cổng chỉ cho tra tối đa 10 ngày/lần và mỗi request (kể cả từng trang) phải kèm CAPTCHA,
+    /// nên chia thành các kỳ ≤ 10 ngày liền nhau (ít CAPTCHA nhất), kỳ đã tải đủ gần đây được dùng lại (xem CashRegisterCacheTtl).
+    /// Mọi phần khởi chạy cùng lúc, mới nhất trước; số request song song do Limiter của runtime giới hạn (PortalConcurrency mỗi MST).
+    /// HĐ điện tử không phải chờ CAPTCHA; progress báo từng trang ngay khi về để giao diện hiện dần như trang web.
     /// </summary>
-    public async Task<InvoiceSearchResult> SearchAsync(Guid accountId, DateOnly fromDate, DateOnly toDate, InvoiceDirection direction, CancellationToken ct, IProgress<InvoiceSearchProgress>? progress = null, IReadOnlyCollection<string>? origins = null)
+    public async Task<InvoiceSearchResult> SearchAsync(Guid accountId, DateOnly fromDate, DateOnly toDate, InvoiceDirection direction, CancellationToken ct,
+        IProgress<InvoiceSearchProgress>? progress = null, IReadOnlyCollection<string>? origins = null, SearchCaptchaSolver? captcha = null)
     {
         if (fromDate > toDate) throw new InvalidDataException("Khoảng ngày tra cứu không hợp lệ.");
-        var parts = new List<(DateOnly Start, DateOnly End, string Origin)>();
-        // Cổng trả 400 "Khoảng thời gian tìm kiếm không được lớn hơn 1 tháng" nên chia theo tháng dương lịch.
-        for (var start = fromDate; start <= toDate; start = new DateOnly(start.Year, start.Month, 1).AddMonths(1))
+        var parts = new List<(DateOnly Start, DateOnly End, string Origin, IReadOnlyList<InvoiceMetadata>? Reused)>();
+        if (origins == null || origins.Contains(Electronic))
+            for (var start = fromDate; start <= toDate; start = new DateOnly(start.Year, start.Month, 1).AddMonths(1))
+            {
+                var end = new DateOnly(start.Year, start.Month, 1).AddMonths(1).AddDays(-1);
+                parts.Add((start, end > toDate ? toDate : end, Electronic, null));
+            }
+        if (origins == null || origins.Contains(CashRegister))
         {
-            var end = new DateOnly(start.Year, start.Month, 1).AddMonths(1).AddDays(-1);
-            if (end > toDate) end = toDate;
-            parts.AddRange(new[] { Electronic, CashRegister }.Where(o => origins == null || origins.Contains(o)).Select(origin => (start, end, origin)));
+            var cached = CachedWindows(accountId, direction);
+            foreach (var window in SearchWindows.Plan(fromDate, toDate, cached.Keys, CashRegisterWindowDays))
+                parts.Add((window.Start, window.End, CashRegister, window.Reused ? cached[(window.Start, window.End)] : null));
         }
-        // Mọi phần tải xong lượt đầu rồi mới lấy mẫu kiểm tra HĐ máy tính tiền: danh sách hiện nhanh như trước, việc kiểm tra chạy sau.
-        var pending = parts.Count; var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        // Tháng mới nhất trước, HĐ điện tử trước máy tính tiền: phần hay dùng nhất hiện sớm nhất.
+        var remaining = parts.Count(p => p.Origin == CashRegister && p.Reused == null);
+        progress?.Report(new([], false, parts.Count, remaining));
+        var declined = 0;
+        var session = new CashRegisterSearch(accountId, direction, captcha, () => Volatile.Read(ref remaining), () => Volatile.Write(ref declined, 1), () => Volatile.Read(ref declined) == 1);
+        // Mới nhất trước, HĐ điện tử trước máy tính tiền: phần hay dùng nhất hiện sớm nhất.
         var results = await Task.WhenAll(parts.OrderByDescending(p => p.Start).ThenBy(p => p.Origin == CashRegister).Select(async part =>
         {
-            var reported = new HashSet<string>(); var isLoaded = 0;
-            void Loaded()
-            {
-                if (Interlocked.Exchange(ref isLoaded, 1) != 0) return;
-                progress?.Report(new([], true));
-                if (Interlocked.Decrement(ref pending) == 0) loaded.TrySetResult();
-            }
+            var reported = new HashSet<string>();
+            void Found(IReadOnlyList<InvoiceMetadata> page) { var fresh = page.Where(i => reported.Add(i.Id)).ToList(); if (fresh.Count > 0) progress?.Report(new(fresh, false)); }
             try
             {
-                return await SearchMonthAsync(accountId, part.Start, part.End, part.Origin, direction, ct,
-                    page => { var fresh = page.Where(i => reported.Add(i.Id)).ToList(); if (fresh.Count > 0) progress?.Report(new(fresh, false)); },
-                    () => { Loaded(); return loaded.Task.WaitAsync(ct); });
+                if (part.Reused is { } reused) { Found(reused); return (reused, null); }
+                if (part.Origin == Electronic) return await SearchPartAsync(accountId, part.Start, part.End, part.Origin, direction, null, ct, Found);
+                try
+                {
+                    var result = await SearchPartAsync(accountId, part.Start, part.End, part.Origin, direction, session, ct, Found);
+                    if (result.Skipped == null) RememberWindow(accountId, direction, part.Start, part.End, result.Invoices);
+                    return result;
+                }
+                finally { Interlocked.Decrement(ref remaining); }
             }
-            finally { Loaded(); }
+            finally { progress?.Report(new([], true)); }
         }));
         Array.Reverse(results); // về thứ tự thời gian
         return new(results.SelectMany(r => r.Invoices).ToList(), results.Where(r => r.Skipped != null).Select(r => r.Skipped!).ToList());
     }
-    /// <param name="found">Hóa đơn của từng phản hồi, kể cả phản hồi từ nguồn thiếu (đều là hóa đơn thật, tập con của nguồn đủ).</param>
-    private async Task<(IReadOnlyList<InvoiceMetadata> Invoices, string? Skipped)> SearchMonthAsync(Guid accountId, DateOnly start, DateOnly end, string origin, InvoiceDirection direction, CancellationToken ct,
-        Action<IReadOnlyList<InvoiceMetadata>> found, Func<Task> beforeSampling)
+    /// <summary>Ngữ cảnh CAPTCHA của một lượt tìm (một chiều): người dùng bỏ qua một lần thì các kỳ còn lại của lượt này cũng bỏ qua.</summary>
+    private sealed record CashRegisterSearch(Guid AccountId, InvoiceDirection Direction, SearchCaptchaSolver? Solver, Func<int> Remaining, Action Decline, Func<bool> Declined);
+    private sealed class CaptchaDeclinedException : Exception;
+    private async Task<(IReadOnlyList<InvoiceMetadata> Invoices, string? Skipped)> SearchPartAsync(Guid accountId, DateOnly start, DateOnly end, string origin, InvoiceDirection direction,
+        CashRegisterSearch? cashRegister, CancellationToken ct, Action<IReadOnlyList<InvoiceMetadata>> found)
     {
+        var label = origin == CashRegister
+            ? string.Create(CultureInfo.InvariantCulture, $"{start:dd/MM}–{end:dd/MM/yyyy} (HĐ máy tính tiền")
+            : start.ToString("MM/yyyy", CultureInfo.InvariantCulture) + " (HĐ điện tử";
+        if (cashRegister is { Solver: null } || cashRegister?.Declined() == true) return ([], label + ", " + NoCaptchaNote + ")");
         var kind = direction == InvoiceDirection.Incoming ? "purchase" : "sold";
         // Form mua vào bắt chọn "Kết quả kiểm tra" (ttxly 5/6/8), nhưng API chấp nhận bỏ lọc và trả đủ cả ba
         // (đo 13/10/2026: 120 = 92 + 28 + 0) nên một request thay cho ba.
         var search = string.Create(CultureInfo.InvariantCulture, $"tdlap=ge={start:dd/MM/yyyy}T00:00:00;tdlap=le={end:dd/MM/yyyy}T23:59:59");
+        var page = 0;
         try
         {
             return (await InvoicePagination.CollectAsync(async (cursor, cancellation) =>
             {
-                // Cổng giới hạn size ≤ 50 (size lớn hơn trả 500 "phải nhỏ hơn hoặc bằng 50").
+                // Cổng giới hạn size ≤ 50 (size lớn hơn trả 500 "phải nhỏ hơn hoặc bằng 50"); HĐ máy tính tiền: mỗi trang một CAPTCHA nên luôn lấy tối đa.
                 var path = $"/api/{origin}/invoices/{kind}?sort=tdlap:desc&size=50&search={search}";
                 if (cursor != null) path += "&state=" + Uri.EscapeDataString(cursor);
                 // Frontend chỉ gắn Action "Tìm kiếm" cho trang đầu; bấm trang sau thì Action rỗng.
                 var action = cursor == null ? $"Tìm kiếm ({Tab(origin, direction)})" : "";
-                using var response = await ClientFor(origin).SendAsync(new(accountId, TaxPortalKind.EInvoice), () => PortalGet(path, action), cancellation);
+                page = cursor == null ? 1 : page + 1;
+                using var response = cashRegister == null
+                    ? await runtime.Client.SendAsync(new(accountId, TaxPortalKind.EInvoice), () => PortalGet(path, action), cancellation)
+                    : await SendWithCaptchaAsync(cashRegister, path, action, $"{Tab(origin, direction)} • {label[..label.IndexOf(' ')]} • trang {page}", cancellation);
                 await EnsureSuccessAsync(response, cancellation);
                 using var document = await GdtCompanyLoginPortal.ReadJson(response, cancellation); var root = document.RootElement;
                 if (!root.TryGetProperty("datas", out var data) || data.ValueKind != JsonValueKind.Array) throw new InvalidDataException("Phản hồi tra cứu thiếu danh sách hóa đơn.");
@@ -115,23 +138,97 @@ public sealed class GdtInvoicePortalAdapter(GdtPortalRuntime runtime) : IInvoice
                 var items = data.EnumerateArray().Select(row => Parse(row, origin, accountId, direction)).ToList();
                 found(items);
                 return new InvoicePage(items, next, total, string.IsNullOrEmpty(next));
-            }, ct, origin == CashRegister ? CashRegisterSamples : 1, beforeSampling), null);
+            }, ct), null);
         }
-        // Cổng quá tải/treo (xem GdtPortalRuntime) hoặc vẫn 429 sau khi đã retry: bỏ cả tháng của nguồn đó và báo thiếu,
-        // giữ các tháng đã tải thay vì hủy toàn bộ lượt tra cứu.
+        catch (CaptchaDeclinedException) { return ([], label + ", " + NoCaptchaNote + ")"); }
+        // Cổng quá tải/treo (xem GdtPortalRuntime) hoặc vẫn 429 sau khi đã retry: bỏ phần đó và báo thiếu,
+        // giữ các phần đã tải thay vì hủy toàn bộ lượt tra cứu.
         catch (Exception ex) when (!ct.IsCancellationRequested
             && ex is OperationCanceledException or HttpRequestException or CircuitOpenException or DownloadException { Code: DownloadErrorCode.ServerUnavailable or DownloadErrorCode.RateLimited })
         {
-            return ([], start.ToString("MM/yyyy", CultureInfo.InvariantCulture) + (origin == CashRegister ? " (HĐ máy tính tiền)" : " (HĐ điện tử)"));
+            return ([], label + ")");
         }
     }
     /// <summary>
-    /// Đo 17/10/2026: sco-query trả ngẫu nhiên từ nguồn đủ hoặc nguồn thiếu (~57% request rơi vào nguồn thiếu), không header/trường nào phân biệt.
-    /// Phần nhỏ (1 trang) chỉ biết có nguồn đủ khi một phản hồi trả total cao hơn, nên lấy tới 10 mẫu: sót còn ~0,57^10 ≈ 0,4% mỗi phần bị lệch.
-    /// Thấy hai total khác nhau là dừng sớm (thường 2–3 mẫu); mẫu được lấy sau khi mọi phần tải xong lượt đầu. HĐ điện tử (query) không lệch nên 1 mẫu.
+    /// Như frontend (withCaptcha → lookupSearchPurchase/Sold, đọc JS 12/11/2026): lấy /api/captcha, người dùng nhập mã,
+    /// ckey/cvalue gửi cả trên query string (axios params) lẫn header. Cổng báo sai mã thì hỏi mã mới cho đúng request đó.
+    /// Giữ một chỗ trong CaptchaPipeline từ lúc hỏi tới khi có phản hồi: người dùng nhập mã kế tiếp trong lúc request trước đang chạy,
+    /// nhưng không dồn quá PortalConcurrency mã đã nhập chờ gửi (mã để lâu có thể hết hạn).
     /// </summary>
-    // ponytail: lấy mẫu theo xác suất, phần không lệch (kể cả rỗng) tốn 9 request thêm; khi cổng hết lệch (total sco-query giống nhau giữa các lần gọi) thì đặt về 1.
-    private const int CashRegisterSamples = 10;
+    private async Task<HttpResponseMessage> SendWithCaptchaAsync(CashRegisterSearch search, string path, string action, string purpose, CancellationToken ct)
+    {
+        string? error = null;
+        while (true)
+        {
+            var pipeline = captchaPipelines.GetOrAdd(search.AccountId, _ => new(runtime.Concurrency, runtime.Concurrency));
+            await pipeline.WaitAsync(ct);
+            try
+            {
+                if (search.Declined()) throw new CaptchaDeclinedException();
+                var answer = await search.Solver!(new(search.Direction, purpose, search.Remaining(), error, token => GetSearchCaptchaAsync(search.AccountId, token)), ct);
+                if (answer == null) { search.Decline(); throw new CaptchaDeclinedException(); }
+                var url = $"{path}&ckey={Uri.EscapeDataString(answer.Key)}&cvalue={Uri.EscapeDataString(answer.Value.Trim())}";
+                var response = await runtime.CashRegisterClient.SendAsync(new(search.AccountId, TaxPortalKind.EInvoice), () =>
+                {
+                    var request = PortalGet(url, action);
+                    request.Headers.TryAddWithoutValidation("ckey", answer.Key);
+                    request.Headers.TryAddWithoutValidation("cvalue", answer.Value.Trim());
+                    return request;
+                }, ct, notAuthFailure: IsCaptchaRejectionAsync);
+                if (!await IsCaptchaRejectionAsync(response, ct)) return response;
+                response.Dispose();
+                error = "Cổng Thuế báo mã CAPTCHA chưa đúng hoặc đã hết hạn. Nhập mã trong ảnh mới.";
+            }
+            finally { pipeline.Release(); }
+        }
+    }
+    private readonly ConcurrentDictionary<Guid, SemaphoreSlim> captchaPipelines = new();
+    /// <summary>Lỗi 4xx mà message của cổng nói về CAPTCHA/mã xác thực (khác lỗi phiên đăng nhập).</summary>
+    private static async Task<bool> IsCaptchaRejectionAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (response.IsSuccessStatusCode || (int)response.StatusCode is < 400 or >= 500 || response.StatusCode == HttpStatusCode.TooManyRequests) return false;
+        // Đọc qua buffer (AuthenticatedHttpClient đã LoadIntoBuffer), không làm hỏng lần đọc sau ở EnsureSuccessAsync.
+        if (response.Content.Headers.ContentLength > 64 * 1024) return false;
+        try
+        {
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            if (json.RootElement.ValueKind != JsonValueKind.Object) return false;
+            var text = string.Join(" ", new[] { "message", "details" }.Select(f => json.RootElement.TryGetProperty(f, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : "")).ToLowerInvariant();
+            return text.Contains("captcha") || text.Contains("mã xác thực") || text.Contains("mã kiểm tra") || text.Contains("mã bảo mật") || text.Contains("mã xác nhận");
+        }
+        catch (JsonException) { return false; }
+    }
+    /// <summary>Cùng /api/captcha với đăng nhập (frontend captchaGet, không gắn token), qua cookie của chính MST đó.</summary>
+    private async Task<SearchCaptcha> GetSearchCaptchaAsync(Guid accountId, CancellationToken ct)
+    {
+        using var response = await runtime.Client.SendAsync(new(accountId, TaxPortalKind.EInvoice), () => PortalGet("/api/captcha", ""), ct, authenticated: false);
+        await EnsureSuccessAsync(response, ct);
+        using var json = await GdtCompanyLoginPortal.ReadJson(response, ct);
+        string Field(string name) => json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+        var (key, svg) = (Field("key"), Field("content"));
+        if (key.Length == 0 || !svg.TrimStart().StartsWith("<svg", StringComparison.Ordinal) || svg.Length > 250_000)
+            throw new InvalidDataException("Định dạng CAPTCHA của cổng Thuế đã thay đổi. Tra HĐ máy tính tiền trên trang HĐĐT.");
+        return new(key, svg);
+    }
+    /// <summary>Đọc frontend 12/11/2026 kết hợp thông báo của cổng: tra HĐ máy tính tiền tối đa 10 ngày mỗi lần.</summary>
+    public const int CashRegisterWindowDays = 10;
+    /// <summary>
+    /// Kỳ HĐ máy tính tiền đã tải đủ được giữ trong RAM để Tìm kiếm lại (đổi kỳ, đăng nhập lại giữa chừng, thử lại phần HĐ điện tử lỗi)
+    /// không bắt nhập lại CAPTCHA. Chỉ giữ kỳ đã kết thúc trước hôm nay (giờ Việt Nam) vì kỳ đang diễn ra còn phát sinh hóa đơn;
+    /// sau thời hạn này tải lại để nhận HĐ máy tính tiền gửi lên cổng muộn.
+    /// </summary>
+    private static readonly TimeSpan CashRegisterCacheTtl = TimeSpan.FromMinutes(60);
+    private readonly ConcurrentDictionary<(Guid Account, InvoiceDirection Direction, DateOnly Start, DateOnly End), (DateTimeOffset At, IReadOnlyList<InvoiceMetadata> Invoices)> cashRegisterCache = new();
+    private Dictionary<(DateOnly Start, DateOnly End), IReadOnlyList<InvoiceMetadata>> CachedWindows(Guid accountId, InvoiceDirection direction)
+    {
+        var fresh = DateTimeOffset.UtcNow - CashRegisterCacheTtl;
+        foreach (var stale in cashRegisterCache.Where(e => e.Value.At < fresh).Select(e => e.Key).ToList()) cashRegisterCache.TryRemove(stale, out _);
+        return cashRegisterCache.Where(e => e.Key.Account == accountId && e.Key.Direction == direction).ToDictionary(e => (e.Key.Start, e.Key.End), e => e.Value.Invoices);
+    }
+    private void RememberWindow(Guid accountId, InvoiceDirection direction, DateOnly start, DateOnly end, IReadOnlyList<InvoiceMetadata> invoices)
+    {
+        if (end < DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7))) cashRegisterCache[(accountId, direction, start, end)] = (DateTimeOffset.UtcNow, invoices);
+    }
     private AuthenticatedHttpClient ClientFor(string origin) => origin == CashRegister ? runtime.CashRegisterClient : runtime.Client;
     private static InvoiceMetadata Parse(JsonElement row, string origin, Guid account, InvoiceDirection direction)
     {

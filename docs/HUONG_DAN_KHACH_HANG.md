@@ -107,15 +107,24 @@ Phiên đăng nhập được giữ trong lúc phần mềm còn mở. Đóng ph
 Điều cần biết khi tìm kiếm:
 - **Tìm kiếm chỉ lấy danh sách hóa đơn**, chưa tải file XML/PDF. File chỉ được tải khi bạn chọn hóa đơn và bấm xuất hoặc tải (mục 8).
 - **Kết quả hiện dần**, tháng gần nhất trước, hóa đơn đầu tiên thường hiện sau chưa đến 1 giây. Bạn không phải chờ tải xong cả kỳ: trong lúc danh sách còn đang về, vẫn lọc, tích chọn và xuất được các hóa đơn đã hiện.
-- Khi các tháng đã tải xong, thanh dưới cùng có thể báo **"đang kiểm tra lại HĐ máy tính tiền"**. Lý do: phần hóa đơn máy tính tiền trên cổng Thuế đôi khi trả thiếu, nên phần mềm hỏi lại thêm vài lần để chắc chắn đủ, và có thể thêm vài hóa đơn vào danh sách. Hãy chờ đến khi thanh dưới cùng báo **"Đã tải đủ"** rồi mới đối chiếu hoặc kê khai.
+- Hãy chờ đến khi thanh dưới cùng báo **"Đã tải đủ"** rồi mới đối chiếu hoặc kê khai.
 - Thanh dưới cùng cửa sổ hiện tiến độ. Bấm **Hủy tác vụ** để dừng; các hóa đơn đã tải vẫn được giữ.
 - Bấm **Tìm kiếm** lần nữa thì phần mềm tìm lại theo điều kiện mới.
 - Thời gian của lần tìm gần nhất hiện ngay bên phải nút **Tải chi tiết**.
 
+**Hóa đơn máy tính tiền phải nhập mã CAPTCHA:**
+- Từ tháng 11/2026, cổng Thuế chỉ cho tra hóa đơn máy tính tiền **tối đa 10 ngày mỗi lần**, và **mỗi lần tra phải nhập một mã CAPTCHA**, kể cả khi sang trang (mỗi trang 50 hóa đơn).
+- Phần mềm tự chia kỳ thành các đoạn 10 ngày để số mã phải nhập là ít nhất. Ví dụ: 1 tháng cần 3–4 mã, 1 quý cần 10 mã, 1 năm cần 37 mã (cho mỗi chiều mua vào/bán ra). Đoạn nào có trên 50 hóa đơn thì cần thêm 1 mã cho mỗi 50 hóa đơn.
+- Hộp thoại **Mã CAPTCHA tra cứu HĐ máy tính tiền** hiện lần lượt, ghi rõ đoạn ngày và trang đang tra. Phần mềm điền sẵn mã gợi ý: kiểm tra, sửa nếu sai, rồi bấm **Enter**. Hộp thoại kế tiếp hiện ngay trong lúc đoạn trước đang tải, bạn nhập liên tục được.
+- Hóa đơn điện tử vẫn tải song song, không phải chờ bạn nhập mã.
+- Nhập sai mã thì hộp thoại báo và hiện ảnh mới cho đúng đoạn đó; không phải đăng nhập lại.
+- Bấm **Bỏ qua HĐ máy tính tiền** nếu không cần phần này: phần mềm không hỏi mã nữa trong lượt tìm đó và báo **"CHƯA ĐỦ"** kèm số đoạn chưa tra.
+- Các đoạn đã tải đủ (đã qua, không gồm hôm nay) được nhớ trong 60 phút. Trong thời gian này, bấm **Tìm kiếm** lại hoặc mở rộng kỳ (ví dụ từ tháng lên quý) thì phần mềm chỉ hỏi mã cho các đoạn chưa có.
+
 **Về tốc độ:**
-- Mỗi lần tra, cổng Thuế chỉ cho phép tối đa 1 tháng và 50 hóa đơn mỗi trang. Vì vậy tra cả năm, cả mua vào lẫn bán ra, cần nhiều lượt hơn hẳn so với tra một tháng.
+- Mỗi lần tra hóa đơn điện tử, cổng Thuế chỉ cho phép tối đa 1 tháng và 50 hóa đơn mỗi trang. Vì vậy tra cả năm, cả mua vào lẫn bán ra, cần nhiều lượt hơn hẳn so với tra một tháng.
 - Vào giờ cao điểm, cổng Thuế phản hồi chậm; tra cả năm có thể mất vài phút. Tốc độ này do cổng Thuế quyết định, phần mềm không rút ngắn được.
-- Nếu doanh nghiệp **không có hóa đơn máy tính tiền** (cả mua vào lẫn bán ra), chọn **Loại HĐ = HĐ điện tử**: số lượt tra giảm gần một nửa và không phải chờ phần máy tính tiền (phần này của cổng hay chậm). Riêng hóa đơn mua vào từ nhà hàng, cây xăng… thường là hóa đơn máy tính tiền; khi chưa chắc, hãy để **Tất cả**.
+- Nếu doanh nghiệp **không có hóa đơn máy tính tiền** (cả mua vào lẫn bán ra), chọn **Loại HĐ = HĐ điện tử**: không phải nhập mã CAPTCHA, số lượt tra giảm hơn một nửa và không phải chờ phần máy tính tiền (phần này của cổng hay chậm). Riêng hóa đơn mua vào từ nhà hàng, cây xăng… thường là hóa đơn máy tính tiền; khi chưa chắc, hãy để **Tất cả**.
 
 **Khi cổng Thuế không phản hồi một số tháng:** phần mềm vẫn hiện các tháng đã tải được và báo **"CHƯA ĐỦ"**, kèm danh sách tháng và loại hóa đơn còn thiếu. Bấm **Tìm kiếm** lại sau ít phút. Không dùng danh sách đang báo "CHƯA ĐỦ" để đối chiếu hoặc kê khai.
 
@@ -243,6 +252,7 @@ Không đặt dữ liệu phần mềm trên ổ mạng dùng chung cho nhiều 
 | Nhập CAPTCHA sai liên tục | Bấm **Làm mới** lấy ảnh mới và gõ tay; không dùng mã đang hiện trên trình duyệt. |
 | "Đăng nhập chưa thành công…" | Thử đăng nhập trên hoadondientu.gdt.gov.vn bằng cùng mật khẩu. Nếu đã đổi mật khẩu, cập nhật ở **Doanh nghiệp → Sửa**. |
 | Tìm kiếm chậm, hoặc báo "CHƯA ĐỦ" | Cổng Thuế đang quá tải. Tìm kiếm lại sau ít phút, chọn kỳ ngắn hơn, hoặc chọn **Loại HĐ = HĐ điện tử** nếu doanh nghiệp không có hóa đơn máy tính tiền. |
+| Phải nhập CAPTCHA nhiều lần khi tìm kiếm | Do cổng Thuế bắt nhập mã cho mỗi 10 ngày hóa đơn máy tính tiền (mục 6). Chọn kỳ ngắn hơn, hoặc **Loại HĐ = HĐ điện tử** nếu doanh nghiệp không có hóa đơn máy tính tiền. |
 | "Cổng Thuế không phản hồi hoặc mất kết nối" | Kiểm tra Internet rồi thử lại sau ít phút. |
 | "Cổng Thuế tạm không ổn định…" | Chờ khoảng 30 giây rồi thử lại. |
 | "Cổng Thuế trả HTTP 403…" khi tải | Tài khoản không có quyền với hóa đơn đó, hoặc cổng đang chặn tạm thời. Đăng nhập lại rồi thử lại. |

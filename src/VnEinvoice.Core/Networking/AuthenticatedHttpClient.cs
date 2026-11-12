@@ -6,7 +6,9 @@ namespace VnEinvoice.Core.Networking;
 public sealed class AuthenticatedHttpClient(HttpService http, ISessionManager sessions, AuthenticationCoordinator authentication,
     IRequestRateLimiter limiter, HttpRetryPolicy retries, PortalCircuitBreaker circuit, TimeSpan? attemptTimeout = null)
 {
-    public async Task<HttpResponseMessage> SendAsync(SessionKey key, Func<HttpRequestMessage> factory, CancellationToken ct, bool authenticated = true)
+    /// <param name="notAuthFailure">401 mà hàm này trả true (vd cổng báo sai CAPTCHA tra cứu) được trả về cho bên gọi, không coi là phiên hết hạn.</param>
+    public async Task<HttpResponseMessage> SendAsync(SessionKey key, Func<HttpRequestMessage> factory, CancellationToken ct, bool authenticated = true,
+        Func<HttpResponseMessage, CancellationToken, Task<bool>>? notAuthFailure = null)
     {
         using var preview = factory(); var safe = preview.Method == HttpMethod.Get || preview.Method == HttpMethod.Head || preview.Method == HttpMethod.Options;
         var snapshot = authenticated ? await authentication.EnsureAsync(key, ct).ConfigureAwait(false) : null;
@@ -36,6 +38,7 @@ public sealed class AuthenticatedHttpClient(HttpService http, ISessionManager se
                 catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { circuit.Failure(); throw; }
             }, safe, ct).ConfigureAwait(false);
             if (!authenticated || response.StatusCode != HttpStatusCode.Unauthorized) return response;
+            if (notAuthFailure != null && await notAuthFailure(response, ct).ConfigureAwait(false)) return response;
             response.Dispose();
             if (!safe || authAttempt > 0)
             {

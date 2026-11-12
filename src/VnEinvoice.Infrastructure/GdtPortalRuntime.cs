@@ -26,10 +26,13 @@ public sealed class GdtPortalRuntime : IDisposable
     /// Timeout ngắn, retry nhanh và circuit riêng để lỗi máy tính tiền không chặn tra cứu HĐ điện tử.
     /// </summary>
     public AuthenticatedHttpClient CashRegisterClient { get; }
+    /// <summary>Số request song song tối đa mỗi MST (settings.json: PortalConcurrency).</summary>
+    public int Concurrency { get; }
     public GdtPortalRuntime(AppSettings settings, Func<CookieContainer, HttpMessageHandler>? handlerFactory = null)
     {
         // Song song trong cùng MST: đo 13/10/2026 gửi 4 request cùng lúc thì cổng trả 429, nên mặc định 2 (settings.json: PortalConcurrency).
         // Gặp 429/503 thì Limiter tự giãn khoảng cách giữa các request, thành công thì thu hẹp dần.
+        Concurrency = settings.PortalConcurrency;
         Limiter = new(TimeSpan.FromMilliseconds(settings.PortalMinimumIntervalMs), settings.PortalConcurrency, settings.PortalConcurrency);
         Http = new(new PortalHttpOptions { BaseUri = new("https://hoadondientu.gdt.gov.vn/"), MaxRetries = 0, MinimumRequestInterval = TimeSpan.Zero, Timeout = TimeSpan.FromSeconds(70), MaxConcurrentRequestsPerAccount = settings.PortalConcurrency }, handlerFactory);
         Client = new(Http, Sessions, new(Sessions, new GdtAuthenticationService()), Limiter, new(), Circuit, TimeSpan.FromSeconds(65));

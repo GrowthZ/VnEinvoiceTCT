@@ -15,31 +15,37 @@ namespace VnEinvoice.Integration.Tests;
 public sealed class GdtInvoicePortalAdapterTests
 {
     [Fact]
-    public async Task SearchAsync_Purchase_SplitsByMonth_OneRequestPerSource_AndStopsAtTotal()
+    public async Task SearchAsync_Purchase_ElectronicByMonth_CashRegisterByTenDays_WithCaptchaPerRequest()
     {
         var handler = new SearchHandler();
         using var runtime = new GdtPortalRuntime(new() { PortalMinimumIntervalMs = 0 }, _ => handler);
         var accountId = Guid.NewGuid();
         runtime.Sessions.Establish(new(accountId, TaxPortalKind.EInvoice), "synthetic-token");
 
-        var pages = new List<int>(); var loaded = 0;
+        var pages = new List<int>(); var loaded = 0; var planned = (Parts: 0, Captcha: 0); var prompts = new List<SearchCaptchaRequest>();
         var found = await new GdtInvoicePortalAdapter(runtime).SearchAsync(accountId, new(2026, 6, 15), new(2026, 7, 10), InvoiceDirection.Incoming, default,
-            new SyncProgress<InvoiceSearchProgress>(p => { lock (pages) { if (p.PartLoaded) loaded++; if (p.Found.Count > 0) pages.Add(p.Found.Count); } }));
+            new SyncProgress<InvoiceSearchProgress>(p => { lock (pages) { if (p.PartLoaded) loaded++; if (p.Found.Count > 0) pages.Add(p.Found.Count); if (p.PlannedParts > 0) planned = (p.PlannedParts, p.CaptchaParts); } }),
+            captcha: Solver(prompts));
         var invoices = found.Invoices;
 
-        // 2 tháng × 2 nguồn (query, sco-query), không lọc ttxly, cộng 1 trang tiếp theo; sco-query lấy 10 mẫu mỗi tháng vì cổng có nguồn thiếu.
-        var searches = handler.Requests.Select(r => r.Search).Distinct().Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(23, handler.Requests.Count);
-        Assert.Equal(["tdlap=ge=01/07/2026T00:00:00;tdlap=le=10/07/2026T23:59:59", "tdlap=ge=15/06/2026T00:00:00;tdlap=le=30/06/2026T23:59:59"], searches);
-        // Các phần chạy song song nhưng không quá PortalConcurrency (mặc định 2); hóa đơn báo ngay từng trang, mỗi phần báo một lần tải xong lượt đầu.
+        // HĐ điện tử theo tháng, không lọc ttxly, cộng 1 trang tiếp theo; HĐ máy tính tiền theo kỳ 10 ngày liền nhau: 15–24/06, 25/06–04/07, 05–10/07.
+        Assert.Equal(["tdlap=ge=01/07/2026T00:00:00;tdlap=le=10/07/2026T23:59:59", "tdlap=ge=15/06/2026T00:00:00;tdlap=le=30/06/2026T23:59:59"],
+            handler.Requests.Where(r => r.Path.StartsWith("/api/query/")).Select(r => r.Search).Distinct().Order(StringComparer.Ordinal));
+        Assert.Equal(3, handler.Requests.Count(r => r.Path == "/api/query/invoices/purchase"));
+        Assert.Equal(["tdlap=ge=05/07/2026T00:00:00;tdlap=le=10/07/2026T23:59:59", "tdlap=ge=15/06/2026T00:00:00;tdlap=le=24/06/2026T23:59:59", "tdlap=ge=25/06/2026T00:00:00;tdlap=le=04/07/2026T23:59:59"],
+            handler.Requests.Where(r => r.Path.StartsWith("/api/sco-query/")).Select(r => r.Search).Order(StringComparer.Ordinal));
+        // Mỗi request HĐ máy tính tiền một CAPTCHA mới; mã gửi cả query string lẫn header như frontend; HĐ điện tử không cần mã.
+        Assert.Equal((3, 3), (handler.CaptchaRequests, prompts.Count));
+        Assert.All(handler.Requests.Where(r => r.Path.StartsWith("/api/sco-query/")), r => Assert.Matches("^key-[0-9]+=abc123$", r.Captcha));
+        Assert.Equal(3, handler.Requests.Where(r => r.Path.StartsWith("/api/sco-query/")).Select(r => r.Captcha).Distinct().Count());
+        Assert.All(handler.Requests.Where(r => r.Path.StartsWith("/api/query/")), r => Assert.Null(r.Captcha));
+        Assert.Equal((5, 3), planned);
+        Assert.Contains("05/07–10/07/2026", prompts[0].Purpose); // mới nhất trước
+        Assert.Equal(3, prompts[0].Remaining);
+        // Các phần chạy song song nhưng không quá PortalConcurrency (mặc định 2); hóa đơn báo ngay từng trang, mỗi phần báo một lần tải xong.
         Assert.Equal(2, handler.MaxInFlight);
         Assert.Equal([2, 1], pages);
-        Assert.Equal(4, loaded);
-        // Mẫu kiểm tra HĐ máy tính tiền chỉ gửi sau khi mọi phần tải xong lượt đầu (trang 2 của HĐ điện tử).
-        Assert.All(handler.Requests.SkipWhile(r => r.State != "c1").Skip(1), r => Assert.StartsWith("/api/sco-query/", r.Path));
-        Assert.Equal(18, handler.Requests.SkipWhile(r => r.State != "c1").Count() - 1);
-        Assert.All(handler.Requests, r => Assert.StartsWith("/api/", r.Path));
-        Assert.Equal(20, handler.Requests.Count(r => r.Path == "/api/sco-query/invoices/purchase"));
+        Assert.Equal(5, loaded);
         Assert.Empty(found.Skipped);
         // Header như trang tra cứu; thiếu chúng cổng xử lý chậm hơn ~10 lần.
         Assert.Equal("Tìm kiếm (hóa đơn mua vào)", handler.Requests.First(r => r.Path == "/api/query/invoices/purchase").Action);
@@ -68,11 +74,12 @@ public sealed class GdtInvoicePortalAdapterTests
         runtime.Sessions.Establish(new(accountId, TaxPortalKind.EInvoice), "synthetic-token");
         var adapter = new GdtInvoicePortalAdapter(runtime);
 
-        var found = await adapter.SearchAsync(accountId, new(2026, 7, 1), new(2026, 7, 10), InvoiceDirection.Incoming, default);
+        var found = await adapter.SearchAsync(accountId, new(2026, 7, 1), new(2026, 7, 10), InvoiceDirection.Incoming, default, captcha: Solver([]));
 
         Assert.Equal(3, found.Invoices.Count);
-        Assert.Equal(["07/2026 (HĐ máy tính tiền)"], found.Skipped);
-        Assert.Equal(3, handler.Requests.Count(r => r.Path.StartsWith("/api/sco-query/"))); // 1 lần + 2 retry rồi bỏ qua tháng
+        Assert.Equal(["01/07–10/07/2026 (HĐ máy tính tiền)"], found.Skipped);
+        Assert.Equal(3, handler.Requests.Count(r => r.Path.StartsWith("/api/sco-query/"))); // 1 lần + 2 retry (cùng mã) rồi bỏ qua kỳ
+        Assert.Equal(1, handler.CaptchaRequests);
 
         handler.Requests.Clear();
         var electronic = await adapter.SearchAsync(accountId, new(2026, 7, 1), new(2026, 7, 10), InvoiceDirection.Incoming, default, origins: [GdtInvoicePortalAdapter.Electronic]);
@@ -80,6 +87,85 @@ public sealed class GdtInvoicePortalAdapterTests
         Assert.Equal((3, 0), (electronic.Invoices.Count, electronic.Skipped.Count));
         Assert.DoesNotContain(handler.Requests, r => r.Path.StartsWith("/api/sco-query/"));
     }
+
+    [Fact]
+    public async Task SearchAsync_CashRegister_EachPageNeedsCaptcha_WrongCaptchaAsksAgain_WithoutDroppingSession()
+    {
+        var handler = new SearchHandler { CashRegisterPaged = true };
+        using var runtime = new GdtPortalRuntime(new() { PortalMinimumIntervalMs = 0 }, _ => handler);
+        var accountId = Guid.NewGuid();
+        runtime.Sessions.Establish(new(accountId, TaxPortalKind.EInvoice), "synthetic-token");
+        var prompts = new List<SearchCaptchaRequest>();
+
+        var found = await new GdtInvoicePortalAdapter(runtime).SearchAsync(accountId, new(2026, 7, 1), new(2026, 7, 10), InvoiceDirection.Incoming, default,
+            origins: [GdtInvoicePortalAdapter.CashRegister], captcha: Solver(prompts, firstAnswer: "wrong"));
+
+        Assert.Equal(3, found.Invoices.Count);
+        Assert.Empty(found.Skipped);
+        // Trang 1 sai mã (401 "Mã captcha không đúng.") → hỏi mã mới cho đúng trang đó; trang 2 cũng cần mã riêng.
+        Assert.Equal([null, "Cổng Thuế báo mã CAPTCHA chưa đúng hoặc đã hết hạn. Nhập mã trong ảnh mới.", null], prompts.Select(p => p.Error));
+        Assert.Equal(["trang 1", "trang 1", "trang 2"], prompts.Select(p => p.Purpose[^7..]));
+        Assert.Equal([null, null, "c1"], handler.Requests.Select(r => r.State));
+        // 401 do sai CAPTCHA không phải phiên hết hạn: không bắt đăng nhập lại.
+        Assert.Equal(SessionState.Authenticated, runtime.Sessions.Get(new(accountId, TaxPortalKind.EInvoice)).State);
+    }
+
+    [Fact]
+    public async Task SearchAsync_CashRegister_DeclinedOrNoSolver_ReportsMissingWindows_KeepsElectronic()
+    {
+        var handler = new SearchHandler();
+        using var runtime = new GdtPortalRuntime(new() { PortalMinimumIntervalMs = 0 }, _ => handler);
+        var accountId = Guid.NewGuid();
+        runtime.Sessions.Establish(new(accountId, TaxPortalKind.EInvoice), "synthetic-token");
+        var adapter = new GdtInvoicePortalAdapter(runtime); var asked = 0;
+
+        var declined = await adapter.SearchAsync(accountId, new(2026, 7, 1), new(2026, 7, 31), InvoiceDirection.Incoming, default,
+            captcha: (_, _) => { Interlocked.Increment(ref asked); return Task.FromResult<SearchCaptchaAnswer?>(null); });
+
+        Assert.Equal(3, declined.Invoices.Count);
+        // Bỏ qua một lần là bỏ cả các kỳ còn lại của lượt (kỳ đã chờ sẵn trong pipeline cũng không hỏi lại).
+        Assert.Equal(1, asked);
+        Assert.Equal(["01/07–10/07/2026 (HĐ máy tính tiền, chưa nhập CAPTCHA)", "11/07–20/07/2026 (HĐ máy tính tiền, chưa nhập CAPTCHA)",
+            "21/07–30/07/2026 (HĐ máy tính tiền, chưa nhập CAPTCHA)", "31/07–31/07/2026 (HĐ máy tính tiền, chưa nhập CAPTCHA)"], declined.Skipped);
+        Assert.DoesNotContain(handler.Requests, r => r.Path.StartsWith("/api/sco-query/"));
+
+        var noSolver = await adapter.SearchAsync(accountId, new(2026, 7, 1), new(2026, 7, 10), InvoiceDirection.Incoming, default);
+        Assert.Equal(["01/07–10/07/2026 (HĐ máy tính tiền, chưa nhập CAPTCHA)"], noSolver.Skipped);
+        Assert.Equal(0, handler.CaptchaRequests);
+    }
+
+    [Fact]
+    public async Task SearchAsync_CashRegister_ReusesCompletedPastWindows_WithoutNewCaptcha()
+    {
+        var handler = new SearchHandler { CashRegisterPaged = true };
+        using var runtime = new GdtPortalRuntime(new() { PortalMinimumIntervalMs = 0 }, _ => handler);
+        var accountId = Guid.NewGuid();
+        runtime.Sessions.Establish(new(accountId, TaxPortalKind.EInvoice), "synthetic-token");
+        var adapter = new GdtInvoicePortalAdapter(runtime); var prompts = new List<SearchCaptchaRequest>();
+        string[] cashRegister = [GdtInvoicePortalAdapter.CashRegister];
+
+        var first = await adapter.SearchAsync(accountId, new(2026, 7, 1), new(2026, 7, 10), InvoiceDirection.Incoming, default, origins: cashRegister, captcha: Solver(prompts));
+        Assert.Equal((3, 2), (first.Invoices.Count, prompts.Count));
+
+        // Mở rộng kỳ: 01–10/07 dùng lại, chỉ 11–20/07 phải tra (1 mã).
+        prompts.Clear(); var planned = -1; var reported = 0;
+        var wider = await adapter.SearchAsync(accountId, new(2026, 7, 1), new(2026, 7, 20), InvoiceDirection.Incoming, default,
+            new SyncProgress<InvoiceSearchProgress>(p => { if (p.PlannedParts > 0) planned = p.CaptchaParts; Interlocked.Add(ref reported, p.Found.Count); }), cashRegister, Solver(prompts));
+        Assert.Equal((3, 3, 1), (wider.Invoices.Count, reported, planned));
+        Assert.Contains("11/07–20/07/2026", Assert.Single(prompts).Purpose);
+        // Chiều bán ra không dùng chung dữ liệu với mua vào.
+        await adapter.SearchAsync(accountId, new(2026, 7, 1), new(2026, 7, 10), InvoiceDirection.Outgoing, default, origins: cashRegister, captcha: Solver(prompts));
+        Assert.Equal(2, prompts.Count);
+    }
+
+    /// <summary>Giả lập người dùng nhập mã cho ảnh vừa lấy; firstAnswer dùng cho lần hỏi đầu (vd mã sai).</summary>
+    private static SearchCaptchaSolver Solver(List<SearchCaptchaRequest> prompts, string? firstAnswer = null) => async (request, ct) =>
+    {
+        bool first; lock (prompts) { first = prompts.Count == 0; prompts.Add(request); }
+        var captcha = await request.NewCaptchaAsync(ct);
+        Assert.StartsWith("<svg", captcha.Svg);
+        return new(captcha.Key, first && firstAnswer != null ? firstAnswer : "abc123");
+    };
 
     [Fact]
     public async Task SearchAsync_WithoutLogin_RequiresHumanVerification()
@@ -160,29 +246,49 @@ public sealed class GdtInvoicePortalAdapterTests
 
     private sealed class SearchHandler : HttpMessageHandler
     {
-        public List<(string Path, string Search, string? State, string? Action)> Requests { get; } = [];
+        /// <summary>Captcha: "ckey=cvalue" của request HĐ máy tính tiền (đã kiểm query string khớp header), null nếu không gửi.</summary>
+        public List<(string Path, string Search, string? State, string? Action, string? Captcha)> Requests { get; } = [];
         /// <summary>Giả lập sco-query luôn lỗi: 504 như khi treo tới gateway, hoặc 429.</summary>
         public HttpStatusCode? CashRegisterDown { get; init; }
+        /// <summary>sco-query mua vào có 2 trang dữ liệu ở kỳ chứa 01/07/2026 (mặc định chỉ HĐ điện tử có dữ liệu).</summary>
+        public bool CashRegisterPaged { get; init; }
+        public int CaptchaRequests => captchas;
         /// <summary>Số request cùng lúc lớn nhất mà handler thấy (mỗi request giữ 20 ms để các request chồng lên nhau).</summary>
         public int MaxInFlight { get; private set; }
-        private int inFlight;
+        private int inFlight, captchas;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            if (request.RequestUri!.AbsolutePath == "/api/captcha")
+            {
+                Assert.Null(request.Headers.Authorization); // như frontend captchaGet: không gắn token
+                var n = Interlocked.Increment(ref captchas);
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($$"""{"key":"key-{{n}}","content":"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"}""", Encoding.UTF8, "application/json") };
+            }
             Assert.Equal("synthetic-token", request.Headers.Authorization?.Parameter);
-            var query = HttpUtility.ParseQueryString(request.RequestUri!.Query);
+            var query = HttpUtility.ParseQueryString(request.RequestUri.Query);
             var search = query["search"]!; var state = query["state"];
             Assert.Contains("search=tdlap=ge=", request.RequestUri.Query); // không mã hóa URL, như frontend
             Assert.Equal("/tra-cuu/tra-cuu-hoa-don", request.Headers.GetValues("End-Point").Single());
+            string? captcha = null;
+            if (query["ckey"] is { } key)
+            {
+                Assert.Equal((key, query["cvalue"]), (request.Headers.GetValues("ckey").Single(), request.Headers.GetValues("cvalue").Single()));
+                captcha = key + "=" + query["cvalue"];
+            }
+            var cashRegister = request.RequestUri.AbsolutePath.StartsWith("/api/sco-query/");
+            Assert.Equal(cashRegister, captcha != null);
             lock (Requests)
             {
                 MaxInFlight = Math.Max(MaxInFlight, ++inFlight);
-                Requests.Add((request.RequestUri.AbsolutePath, search, state, request.Headers.TryGetValues("Action", out var action) ? Uri.UnescapeDataString(action.Single()) : null));
+                Requests.Add((request.RequestUri.AbsolutePath, search, state, request.Headers.TryGetValues("Action", out var action) ? Uri.UnescapeDataString(action.Single()) : null, captcha));
             }
             try { await Task.Delay(20, ct); }
             finally { lock (Requests) inFlight--; }
-            if (CashRegisterDown is { } down && request.RequestUri.AbsolutePath.StartsWith("/api/sco-query/")) return new HttpResponseMessage(down) { Content = new StringContent("") };
-            var paged = request.RequestUri.AbsolutePath == "/api/query/invoices/purchase" && search.Contains("01/07/2026");
+            if (CashRegisterDown is { } down && cashRegister) return new HttpResponseMessage(down) { Content = new StringContent("") };
+            if (cashRegister && query["cvalue"] != "abc123")
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("""{"status":401,"message":"Mã captcha không đúng."}""", Encoding.UTF8, "application/json") };
+            var paged = search.Contains("01/07/2026") && (request.RequestUri.AbsolutePath == "/api/query/invoices/purchase" || CashRegisterPaged && request.RequestUri.AbsolutePath == "/api/sco-query/invoices/purchase");
             var body = !paged ? """{"datas":[],"total":0,"state":null}"""
                 // The last page still returns a cursor: the reported total must end pagination.
                 : state == null ? $$"""{"datas":[{{Row(1, 1)}},{{Row(2, 3, "null", Adjusts)}}],"total":3,"state":"c1"}"""
