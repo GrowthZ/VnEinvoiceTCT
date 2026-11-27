@@ -68,7 +68,6 @@ public partial class MainViewModel(WorkspaceDatabase db, ExcelService excel, Job
     public string[] Modules { get; } = ["Tổng quan", "Doanh nghiệp", "Tải hóa đơn cổng Thuế", "Hóa đơn điện tử","Nhập XML Offline", "Tờ khai thuế", "Báo cáo Excel", "Tích hợp MISA", "Công việc đang chạy", "Cài đặt"];
     public string[] Directions { get; } = ["Tất cả", "Đầu vào", "Đầu ra"];
     public string[] Statuses { get; } = ["Tất cả", "Chưa xác minh", "Gốc", "Điều chỉnh", "Thay thế/liên quan", "Đã hủy"];
-    public string[] FilingStatuses { get; } = ["Chưa xác minh", "Bản nháp (người dùng)", "Đã nộp (người dùng)", "Đã chấp nhận (người dùng)", "Bị từ chối (người dùng)"];
     public ObservableCollection<AccountProfile> Accounts { get; } = [];
     public ObservableCollection<AccountProfile> AccountResults { get; } = [];
     public ObservableCollection<InvoiceRow> InvoiceRows { get; } = [];
@@ -80,7 +79,6 @@ public partial class MainViewModel(WorkspaceDatabase db, ExcelService excel, Job
     /// <summary>Điều kiện của lần Tìm kiếm gần nhất (index 0 = tất cả); null = chưa tải gì.</summary>
     private (DateTime From, DateTime To, int Direction, int Source)? portalScope;
     public ObservableCollection<BatchJob> JobRows { get; } = [];
-    public ObservableCollection<FilingRecord> Filings { get; } = [];
     public ObservableCollection<MisaMapping> Mappings { get; } = [];
     public ObservableCollection<string> PdfFiles { get; } = [];
     private List<InvoiceRow> allInvoices = [];
@@ -92,7 +90,6 @@ public partial class MainViewModel(WorkspaceDatabase db, ExcelService excel, Job
     [ObservableProperty] private AccountProfile? selectedCompany;
     [ObservableProperty] private InvoiceRow? selectedInvoice;
     [ObservableProperty] private BatchJob? selectedJob;
-    [ObservableProperty] private FilingRecord? selectedFiling;
     [ObservableProperty] private string? selectedPdf;
     [ObservableProperty] private string companySearch = "";
     // Mặc định Quý trước (PeriodOptions[3]): kỳ kê khai gần nhất; dùng chung cho Tổng quan, Hóa đơn điện tử và Tải hóa đơn cổng Thuế.
@@ -115,9 +112,6 @@ public partial class MainViewModel(WorkspaceDatabase db, ExcelService excel, Job
     [ObservableProperty] private string salesTotal = "0";
     [ObservableProperty] private string reviewCount = "0";
     [ObservableProperty] private string jobSummary = "0 hoàn thành • 0 lỗi";
-    [ObservableProperty] private string filingCode = "";
-    [ObservableProperty] private string filingPeriod = "";
-    [ObservableProperty] private string filingStatus = "Chưa xác minh";
     // Gán cả danh sách mới thay vì Add từng dòng: hàng nghìn hóa đơn chỉ phát một thông báo cho DataGrid.
     [ObservableProperty] private IReadOnlyList<PortalInvoiceRow> portalInvoices = [];
     [ObservableProperty] private string portalSummary = "Tổng số: 0";
@@ -146,7 +140,7 @@ public partial class MainViewModel(WorkspaceDatabase db, ExcelService excel, Job
     {
         // Danh sách tải từ cổng thuộc riêng doanh nghiệp trước đó; dừng lượt tìm kiếm đang chạy của doanh nghiệp cũ.
         search?.Cancel();
-        portalAll = []; portalScope = null; PortalElapsed = ""; ApplyPortalFilter(); OnPropertyChanged(nameof(PortalSessionText));
+        portalAll = []; portalScope = null; PortalElapsed = ""; ApplyPortalFilter(); OnPropertyChanged(nameof(PortalSessionText)); OnPropertyChanged(nameof(EtaxSessionText));
         if (!IsBusy) _ = ReloadAccountAsync();
     }
     /// <summary>Lọc nhanh chỉ áp dụng khi bấm Tìm/Enter; xóa trống ô thì hiện lại tất cả.</summary>
@@ -190,10 +184,6 @@ public partial class MainViewModel(WorkspaceDatabase db, ExcelService excel, Job
             PortalSummary += "      ⚠ Bộ lọc vượt phần đã tải (ngày/chiều/loại HĐ) — bấm Tìm kiếm để tải thêm";
         PortalTotals = $"Số dòng: {rows.Count}    Tiền chưa thuế: {rows.Sum(i => i.SubTotal):N0}    CKTM: {rows.Sum(i => i.TradeDiscount):N0}    Phí: {rows.Sum(i => i.FeeAmount):N0}    Thuế: {rows.Sum(i => i.TaxAmount):N0}    Thanh toán: {rows.Sum(i => i.TotalAmount):N0}";
     }
-    partial void OnSelectedFilingChanged(FilingRecord? value)
-    {
-        FilingCode = value?.Code ?? ""; FilingPeriod = value?.Period ?? ""; FilingStatus = value?.Status ?? "Chưa xác minh";
-    }
     public Task InitializeAsync() => Run(async ct => { await ReloadAccounts(ct); await LoadAccount(ct); });
     private async Task ReloadAccountAsync() => await Run(LoadAccount);
     private async Task ReloadAccounts(CancellationToken ct)
@@ -213,7 +203,7 @@ public partial class MainViewModel(WorkspaceDatabase db, ExcelService excel, Job
         Filings.Clear(); Mappings.Clear();
         if (SelectedAccount != null)
         {
-            foreach (var f in await db.FilingsAsync(SelectedAccount.Id, ct)) Filings.Add(f);
+            ShowFilings(await db.FilingsAsync(SelectedAccount.Id, ct));
             foreach (var m in await db.MappingsAsync(SelectedAccount.Id)) Mappings.Add(m);
         }
         await LoadJobs(ct); Filter();
@@ -604,7 +594,7 @@ public partial class MainViewModel(WorkspaceDatabase db, ExcelService excel, Job
     {
         var a = SelectedCompany ?? throw new InvalidDataException("Chọn doanh nghiệp trong danh sách.");
         if (!Confirm($"Xóa {a.BusinessName} ({a.TaxCode})?\nHóa đơn, thông tin đăng nhập, tờ khai và công việc liên quan trong database sẽ bị xóa. File gốc trên đĩa vẫn được giữ. Nên sao lưu trước.")) return;
-        await db.DeleteAccountAsync(a.Id, ct); portalRuntime.Sessions.Logout(new SessionKey(a.Id, TaxPortalKind.EInvoice)); await ReloadAccounts(ct); await LoadAccount(ct); Message = "Đã xóa doanh nghiệp; các file gốc được giữ nguyên.";
+        await db.DeleteAccountAsync(a.Id, ct); portalRuntime.Sessions.Logout(new SessionKey(a.Id, TaxPortalKind.EInvoice)); etaxSessions.Remove(a.Id); await ReloadAccounts(ct); await LoadAccount(ct); Message = "Đã xóa doanh nghiệp; các file gốc được giữ nguyên.";
     });
     [RelayCommand] private Task ImportCompaniesAsync() => Run(async ct =>
     {
@@ -689,26 +679,6 @@ public partial class MainViewModel(WorkspaceDatabase db, ExcelService excel, Job
     [RelayCommand] private Task OpenStorageAsync() => Run(ct => { Directory.CreateDirectory(settings.InvoiceRoot); OpenTrusted(settings.InvoiceRoot); return Task.CompletedTask; });
     [RelayCommand] private void OpenPortal() => OpenTrusted("https://hoadondientu.gdt.gov.vn/");
     [RelayCommand] private void OpenEtax() => OpenTrusted("https://thuedientu.gdt.gov.vn/");
-    [RelayCommand] private Task ImportFilingAsync() => Run(async ct =>
-    {
-        var a = RequireAccount(); var path = OpenFile("Tờ khai XML/PDF|*.xml;*.pdf"); if (path == null) return;
-        var stored = await Task.Run(() => DocumentService.ImportFilingAsync(path, settings.InvoiceRoot, a.Id, ct), ct);
-        var record = new FilingRecord { AccountId = a.Id, Path = stored, Hash = Path.GetFileNameWithoutExtension(stored), Code = FilingCode, Period = FilingPeriod, Status = FilingStatus };
-        await db.SaveFilingAsync(record, ct); await LoadAccount(ct); Message = "Đã lưu tờ khai offline. Trạng thái do người dùng nhập.";
-    });
-    [RelayCommand] private Task SaveFilingAsync() => Run(async ct =>
-    {
-        var f = SelectedFiling ?? throw new InvalidDataException("Chọn tờ khai cần sửa."); f.Code = FilingCode; f.Period = FilingPeriod; f.Status = FilingStatus; await db.SaveFilingAsync(f, ct); await LoadAccount(ct); Message = "Đã lưu thông tin tờ khai.";
-    });
-    [RelayCommand] private Task OpenFilingAsync() => Run(ct =>
-    {
-        if (SelectedFiling is not { } f || !File.Exists(f.Path)) throw new InvalidDataException("Chọn tờ khai có file còn tồn tại.");
-        var extension = Path.GetExtension(f.Path).ToLowerInvariant();
-        if (extension == ".xml") Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { Path.GetFullPath(f.Path) }, UseShellExecute = false });
-        else if (extension == ".pdf") OpenTrusted(Path.GetFullPath(f.Path));
-        else throw new InvalidDataException("Chỉ mở tờ khai XML hoặc PDF.");
-        return Task.CompletedTask;
-    });
     [RelayCommand] private void AddMapping() => Mappings.Add(new());
     [RelayCommand] private Task SaveMappingsAsync() => Run(async ct => { await db.SaveMappingsAsync(RequireAccount().Id, Mappings); Message = "Đã lưu mapping của doanh nghiệp."; });
     [RelayCommand] private Task ExportMappingsAsync() => Run(async ct => { RequireAccount(); var path = SaveFile("MappingThamKhao.xlsx", "Excel (*.xlsx)|*.xlsx"); if (path != null) { await ExcelService.WriteAsync(path, Mappings.ToArray(), ct); Message = "Đã xuất mapping tham khảo; chưa xác minh tương thích MISA."; } });

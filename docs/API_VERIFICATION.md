@@ -148,6 +148,36 @@ Chưa kiểm chứng trên cổng thật:
 - Thông báo lỗi khi tra quá 10 ngày.
 - Nguồn dữ liệu `sco-query` còn lệch như đo 17/10/2026 hay không. Bỏ lấy nhiều mẫu vì mỗi mẫu tốn một CAPTCHA. Phân trang vẫn chỉ nhận trang có `total` cao nhất.
 
+## Tờ khai thuế: dichvucong → Thuế điện tử — đo trực tiếp 28/11/2026
+
+Người dùng đồng ý cho đăng nhập thật bằng tài khoản Thuế điện tử của một doanh nghiệp. Chỉ đọc: không nộp, không sửa hồ sơ. Không lưu mật khẩu, cookie hoặc dữ liệu tờ khai vào repository. Fixture test là dữ liệu tổng hợp, chỉ giữ cấu trúc trang.
+
+**Đăng nhập** (`https://dichvucong.gdt.gov.vn/tthc/`, Spring, trang dựng trên server):
+- `GET /tthc/login` trả cookie `JSESSIONID` và `<meta name="csrf-token">`. `GET /tthc/login/getCaptcha?<ms>` trả ảnh PNG 150×38, chữ thường và số.
+- `POST /tthc/loginLDAP`, form `tenDN`, `matKhau` = Base64 của UTF-8 (`btoa(unescape(encodeURIComponent()))`), `doiTuong=DN`, `captcha`, header `X-XSRF-TOKEN`. Kết quả là JSON `status`: `200` hoặc `201` (có khảo sát) là thành công; `999` kèm `desc` là lỗi, ví dụ "Mã captcha không đúng, vui lòng thử lại.".
+- Sau khi đăng nhập, Spring đổi mã CSRF; trang `/tthc/home` có `MST tổ chức: <MST>` và `<span class="ten_dn">`. App đối chiếu MST này với doanh nghiệp đang chọn.
+- `POST /tthc/logout` (JSON, header CSRF) đăng xuất dichvucong. Phiên eTax đã SSO vẫn dùng được sau đó và tự hết hạn.
+
+**SSO sang Thuế điện tử**: trang "Dịch vụ khác" → DN → "Tra cứu tờ khai" có `moduleID 360103`, gọi `POST /tthc/sso/redirect-to-service?module=360103`. Phản hồi là URL `https://thuedientu.gdt.gov.vn/etaxnnt/?vnconnect=SSOTHUE&code=…&module=360103`. Chuỗi bước đi: 302 → trang `window.location.href` (`corpJumpProc`) → form tự submit (`corpUserLoginProc`/`startSSO_TTHC`) → trang kiểm tra plugin ký số (`goProcForm`). Khi plugin trả lời, frontend gọi `goProc('corporateHomeProc','startTTHC')`; tra cứu không cần ký số nên app gửi thẳng sự kiện này. Tiếp đó là form tự submit `traCuuToKhaiProc` → trang có `traCuuKhaiForm` (`dse_sessionId`, `dse_processorId`, `dse_pageId`).
+
+**Tra cứu** (khung IBM `dse_*`, giữ trạng thái theo phiên):
+- `POST /etaxnnt/Request` với `dse_processorState=viewTraCuuTkhai`, `dse_nextEventName=query`, `maTKhai=00` (tất cả), `ma_gd`, `qryFromDate`/`qryToDate` dạng `dd/MM/yyyy` theo **ngày nộp**. Frontend chặn khoảng ngày > 1 năm (yyyyMMdd đến − từ > 10000) và ngày sau hôm nay.
+- Mỗi trang có 10 tờ khai, bảng `tbody#allResultTableBody`. Dòng chính có STT nguyên; dòng `n.1` là phụ lục, link `downloadBke('id')`. Cột thứ 12 nằm trong comment HTML nên phải bỏ comment trước khi tách ô. Một số tờ khai (05/QTT-TNCN) không có link `downloadTkhai`.
+- Trang sau gọi `GET aGotoURL + "&pn=N"`. Dòng "Trang x/<b>y</b>. Có <b>z</b> bản ghi" cho biết tổng; app đọc đủ rồi so với tổng (năm 2025: 14/14, 2 trang). Không có kết quả thì cổng hiện "Chưa có tờ khai nào được gửi thỏa mãn điều kiện tra cứu trên!".
+
+**Tải tệp**:
+- `GET …&dse_nextEventName=downTkhai&messageId=<mã giao dịch>` trả `application/octet-stream`, `Content-Disposition: attachment;filename=ETAX<id>.xml`. XML có namespace `http://kekhaithue.gdt.gov.vn/TKhaiThue`, MST ở `NNT/mst`. Phụ lục: `downBke`, có thể là `.xls`.
+- Thông báo: `GET …viewTBao&ctMaGDich=<id>` trả bảng `table#tbl_tracuu`, link `downloadFile('id')`. Tải bằng `POST` với `dse_processorState=dsTBaoViewPage`, `dse_nextEventName=download`, `messageId`. Kết quả là XML `TBaoThue` (MST ở `NNhanTBaoThue/maNNhan`), ví dụ "Tiếp nhận…" và "Chấp nhận/Không chấp nhận…".
+- Không có tệp: cổng trả lại trang tra cứu với `chkFile = '1'` ("Không tìm thấy tệp"). Phiên eTax hết hạn: trang chứa `/etaxnnt/jsp/timeout.jsp`.
+- **Chỉ tải được tệp của dòng thuộc kết quả đang hiển thị.** Sau một lượt tra cứu rỗng, tải tờ khai của lượt trước bị báo "Không tìm thấy tệp". Frontend điền ngày theo năm ở ký tự 4–7 của mã giao dịch 17 số khi nhập ô "Mã giao dịch". Vì vậy `GdtEtaxPortal` ghi nhớ các dòng đang hiển thị; dòng không có trong đó thì app tra lại đúng `ma_gd` trước khi tải. Đã kiểm chứng trên cổng thật: tra 2025 → tra 2026 rỗng → tải tờ khai của 2025 thành công, kèm phụ lục `.xls` và 2 thông báo; dòng không có link thì nhận "Không tìm thấy tệp".
+
+Giới hạn đã biết:
+- Mới kiểm với một doanh nghiệp, một tài khoản `-QL`. Chưa kiểm: tài khoản có nhiều MST (trang chọn MST `homelogin/checkMST`), đăng nhập VNeID, tờ khai bị từ chối.
+- CAPTCHA ảnh không dùng OCR (Tesseract đang cấu hình cho chữ in hoa của HĐĐT). Người dùng tự nhập.
+- Trạng thái lưu đúng chữ của cổng tại thời điểm tra cứu (`CheckedAtUtc`). Lỗi tra cứu không ghi đè và không bị hiểu là "chưa nộp".
+
+Code: `src/VnEinvoice.Infrastructure/{GdtEtaxPortal,EtaxHtml,TaxReturnFiles}.cs`. Test offline: `GdtEtaxPortalTests`, `EtaxHtmlTests`, `TaxReturnTextTests`.
+
 ## Kiểm chứng trực tiếp link xem hóa đơn — 10/10/2026
 
 Người dùng tự nhập CAPTCHA; đăng nhập một lần bằng tài khoản doanh nghiệp, gọi đúng `/api/query/invoices/detail?nbmst=4601602905&khhdon=C26TTP&shdon=401&khmshdon=1`: HTTP 200, `Content-Type: application/json`, 4.328 byte, 148 trường. Không có file/đường dẫn PDF trong phản hồi; PDF là bản in của component ViewInvoice. Các trường bộ in dùng đều có mặt (`qrcode` 120 ký tự, `tdlap` UTC, `pban` 2.1.0, không có `lhdon`, `nbcks` là JSON có `Subject` chứa `CN=` và `SigningTime`). PDF dựng từ phản hồi thật khớp ảnh "Xem hóa đơn" trên cổng. Không lưu token/mật khẩu.

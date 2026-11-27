@@ -154,7 +154,7 @@ public sealed class WorkspaceDatabase : IWorkspaceStore
     {
         using var db = Open(); using var tx = db.BeginTransaction();
         await db.ExecuteAsync(new CommandDefinition("INSERT INTO TaxFilings VALUES(@Id,@accountId,@Hash,@payload) ON CONFLICT(AccountId,Hash) DO UPDATE SET Payload=excluded.Payload", new { filing.Id, accountId = filing.AccountId.ToString(), filing.Hash, payload = JsonSerializer.Serialize(filing) }, tx, cancellationToken: ct));
-        await Audit(db, tx, filing.AccountId, "FilingSavedUserStatus", ct); tx.Commit();
+        await Audit(db, tx, filing.AccountId, filing.Source == FilingRecord.EtaxSource ? "FilingSavedPortalStatus" : "FilingSavedUserStatus", ct); tx.Commit();
     }
     public async Task<List<MisaMapping>> MappingsAsync(Guid id)
     {

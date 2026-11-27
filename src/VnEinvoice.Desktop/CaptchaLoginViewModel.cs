@@ -7,10 +7,14 @@ using VnEinvoice.Core.Security;
 
 namespace VnEinvoice.Desktop;
 
-/// <summary>Đăng nhập HĐĐT bằng tài khoản/mật khẩu đã lưu của doanh nghiệp; người dùng chỉ nhập CAPTCHA.</summary>
-public partial class CaptchaLoginViewModel(ICompanyLoginPortal portal, AccountProfile account, ICaptchaOcrService? ocr = null) : ObservableObject, IDisposable
+/// <summary>
+/// Đăng nhập cổng Thuế bằng tài khoản/mật khẩu đã lưu của doanh nghiệp; người dùng chỉ nhập CAPTCHA.
+/// HĐĐT: CAPTCHA SVG, có OCR gợi ý. Thuế điện tử (dichvucong): CAPTCHA ảnh chữ thường, người dùng tự nhập.
+/// </summary>
+public partial class CaptchaLoginViewModel(ICompanyLoginPortal portal, AccountProfile account, ICaptchaOcrService? ocr = null, TaxPortalKind credentialPortal = TaxPortalKind.EInvoice) : ObservableObject, IDisposable
 {
     private readonly ICaptchaOcrService captchaOcr = ocr ?? new CaptchaOcrService();
+    private string PortalName => credentialPortal == TaxPortalKind.EInvoice ? "HĐĐT" : "Thuế điện tử";
     private string? captchaKey;
     private CancellationTokenSource? operation;
     [ObservableProperty] private string captchaAnswer = "";
@@ -30,6 +34,12 @@ public partial class CaptchaLoginViewModel(ICompanyLoginPortal portal, AccountPr
     {
         captchaKey = null; CaptchaImage = null; CaptchaAnswer = "";
         var captcha = await portal.GetCaptchaAsync(ct);
+        if (captcha.Png != null)
+        {
+            CaptchaImage = DecodePng(captcha.Png); captchaKey = captcha.Key;
+            Message = "Nhập mã trong ảnh (đúng chữ hoa/thường như ảnh) rồi bấm Xác nhận.";
+            return;
+        }
         var image = CaptchaSvgRenderer.Render(captcha.Svg);
         CaptchaImage = image; captchaKey = captcha.Key;
         Message = "Nhập mã trong ảnh rồi bấm Xác nhận.";
@@ -53,9 +63,9 @@ public partial class CaptchaLoginViewModel(ICompanyLoginPortal portal, AccountPr
     [RelayCommand(CanExecute = nameof(CanLogin))]
     private Task LoginAsync() => Run(async ct =>
     {
-        var credential = account.Credentials.FirstOrDefault(c => c.Portal == TaxPortalKind.EInvoice);
-        if (string.IsNullOrEmpty(credential?.EncryptedPassword)) throw new InvalidDataException("Doanh nghiệp chưa lưu mật khẩu HĐĐT. Vào Doanh nghiệp → Sửa để nhập mật khẩu.");
-        var username = credential.LoginName.Trim().Length > 0 ? credential.LoginName.Trim() : account.TaxCode;
+        var credential = account.Credentials.FirstOrDefault(c => c.Portal == credentialPortal);
+        if (string.IsNullOrEmpty(credential?.EncryptedPassword)) throw new InvalidDataException($"Doanh nghiệp chưa lưu mật khẩu {PortalName}. Vào Doanh nghiệp → Sửa để nhập mật khẩu.");
+        var username = credential.LoginName.Trim().Length > 0 ? credential.LoginName.Trim() : DefaultLoginName(account, credentialPortal);
         Message = "Đang đăng nhập…";
         var key = captchaKey!; captchaKey = null; // Each challenge is used once, including failed attempts.
         try
@@ -64,7 +74,8 @@ public partial class CaptchaLoginViewModel(ICompanyLoginPortal portal, AccountPr
             if (profile.TaxCode != account.TaxCode)
                 throw new InvalidDataException($"Tài khoản đăng nhập thuộc MST {profile.TaxCode}, không khớp doanh nghiệp đang chọn ({account.TaxCode}). Phiên không được giữ lại.");
             portal.PreserveSession(account.Id);
-            account.IdentityCode = profile.IdentityCode;
+            // Số định danh HKD chỉ có trong hồ sơ HĐĐT; đăng nhập Thuế điện tử không được xóa giá trị đã lưu.
+            if (credentialPortal == TaxPortalKind.EInvoice) account.IdentityCode = profile.IdentityCode;
             LoggedIn = true; Message = "Đăng nhập thành công.";
             Succeeded?.Invoke();
         }
@@ -75,6 +86,16 @@ public partial class CaptchaLoginViewModel(ICompanyLoginPortal portal, AccountPr
             throw;
         }
     });
+    /// <summary>Tên đăng nhập mặc định khi để trống: HĐĐT dùng MST; Thuế điện tử dùng tài khoản quản trị "MST-QL" như cổng cấp.</summary>
+    public static string DefaultLoginName(AccountProfile account, TaxPortalKind portal) => portal == TaxPortalKind.ETax ? account.TaxCode + "-QL" : account.TaxCode;
+    private static System.Windows.Media.Imaging.BitmapImage DecodePng(byte[] png)
+    {
+        if (png.Length > 512 * 1024) throw new InvalidDataException("Ảnh CAPTCHA không hợp lệ.");
+        var image = new System.Windows.Media.Imaging.BitmapImage();
+        image.BeginInit(); image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; image.StreamSource = new MemoryStream(png); image.EndInit();
+        if (image.PixelWidth > 1000 || image.PixelHeight > 500) throw new InvalidDataException("Kích thước ảnh CAPTCHA không được hỗ trợ.");
+        image.Freeze(); return image;
+    }
     [RelayCommand] private void Cancel() => operation?.Cancel();
     private async Task Run(Func<CancellationToken, Task> action)
     {

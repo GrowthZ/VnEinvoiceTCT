@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 — 28/11/2026 — Tải tờ khai thuế từ Thuế điện tử
+
+- Trang **Tờ khai thuế** đăng nhập dichvucong.gdt.gov.vn bằng tài khoản Thuế điện tử đã lưu của doanh nghiệp; người dùng chỉ nhập CAPTCHA. App vào "Tra cứu tờ khai" của thuedientu.gdt.gov.vn qua SSO, đối chiếu MST tổ chức với doanh nghiệp đang chọn.
+- **Tra cứu tờ khai** theo ngày nộp, tự chia khoảng dài hơn 1 năm, đọc đủ mọi trang và so với tổng cổng báo. Danh sách được lưu vào máy: mã tờ khai, kỳ, loại (chính thức/bổ sung), lần nộp, ngày nộp, nơi nộp, trạng thái nguyên văn của cổng và thời điểm tra cứu.
+- **Tải XML + thông báo**: tải tờ khai, phụ lục và các thông báo của cơ quan thuế vào `{thư mục lưu}/{MST}/ToKhai/{năm}/{mã giao dịch}/`. Kiểm tra MST trong XML, không ghi đè tệp đã lưu, bỏ qua tệp đã có. Phiên hết hạn giữa chừng thì hỏi CAPTCHA một lần rồi tải tiếp.
+- **Xuất Excel** trạng thái tờ khai, ghi rõ trạng thái lấy từ cổng hay do người dùng nhập.
+- Nhập tờ khai offline vẫn giữ nguyên (mục "Nhập tờ khai offline"). Tờ khai lấy từ cổng không sửa tay được trạng thái.
+
 ## 0.3.1 — 12/11/2026 — HĐ máy tính tiền theo quy định mới của cổng
 
 - Cổng Thuế giờ chỉ cho tra HĐ máy tính tiền tối đa 10 ngày mỗi lần, và mỗi request (kể cả từng trang) phải kèm CAPTCHA. App chia kỳ đã chọn thành các kỳ 10 ngày liền nhau, nên số CAPTCHA là ít nhất: 10 kỳ/quý, 37 kỳ/năm.

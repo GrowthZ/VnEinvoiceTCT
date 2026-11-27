@@ -42,13 +42,30 @@ public sealed record JobProgress(string Message, int Current, int Total);
 public sealed record AccountImportRow(int Row, string TaxCode, string Name, string Address, string Error, bool Duplicate);
 public sealed class FilingRecord
 {
+    public const string OfflineSource = "Offline";
+    public const string EtaxSource = "eTax";
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public Guid AccountId { get; set; }
     public string Code { get; set; } = "";
     public string Period { get; set; } = "";
+    /// <summary>Offline: trạng thái người dùng tự ghi. eTax: nguyên văn trạng thái trên cổng lúc <see cref="CheckedAtUtc"/>.</summary>
     public string Status { get; set; } = "Chưa xác minh";
     public string Path { get; set; } = "";
+    /// <summary>Khóa duy nhất trong doanh nghiệp: SHA-256 file (offline) hoặc "ETAX-" + mã giao dịch (tải từ cổng).</summary>
     public string Hash { get; set; } = "";
+    public string Source { get; set; } = OfflineSource;
+    public string TransactionId { get; set; } = "";
+    public string FormName { get; set; } = "";
+    public string FilingKind { get; set; } = "";
+    public int SubmissionCount { get; set; }
+    public int SupplementNumber { get; set; }
+    public DateTime? SubmittedAt { get; set; }
+    public string TaxOffice { get; set; } = "";
+    /// <summary>Cổng có nút tải tệp tờ khai cho dòng này (một số tờ khai như 05/QTT-TNCN không có).</summary>
+    public bool PortalHasFile { get; set; }
+    public DateTime? CheckedAtUtc { get; set; }
+    public List<FilingDocument> Documents { get; set; } = [];
+    public static string EtaxKey(string transactionId) => "ETAX-" + transactionId;
 }
 public sealed class MisaMapping
 {

@@ -23,9 +23,9 @@
 | --- | --- | --- | --- |
 | INV-05 | 2 | Tải PDF NCC | Provider-specific, xác minh quyền truy cập; thất bại thì manual lookup |
 | INV-06 | 2 | Cảnh báo MST/địa chỉ | Có dữ liệu chính thức + timestamp, tránh kết luận tuyệt đối |
-| TAX-01 | 3 | Danh sách hồ sơ đã nộp | Adapter riêng với Thuế điện tử/DVC |
-| TAX-02 | 3 | Batch XML/PDF tờ khai | Checkpoint & phân loại kỳ |
-| TAX-03 | 3 | Excel trạng thái tờ khai | Không suy 'chưa nộp' khi truy vấn thất bại |
+| TAX-01 | 3 | Danh sách hồ sơ đã nộp | Đã làm 28/11/2026: dichvucong → SSO eTax "Tra cứu tờ khai" (GdtEtaxPortal) |
+| TAX-02 | 3 | Batch XML/PDF tờ khai | Đã làm 28/11/2026: XML tờ khai + phụ lục + thông báo, lưu theo năm/mã giao dịch, bỏ qua tệp đã có |
+| TAX-03 | 3 | Excel trạng thái tờ khai | Đã làm 28/11/2026: trạng thái nguyên văn cổng + thời điểm tra cứu; lỗi không ghi đè |
 | RPT-04 | 4 | Phụ lục giảm VAT | Rules engine theo hiệu lực thời gian và danh mục ngoại lệ |
 | INT-01 | 5 | Mapping MISA SME | Template thực tế, mapping tài khoản/đối tượng, dry-run |
 | INT-02 | 5 | MISA AMIS import | Phụ thuộc kênh tích hợp được cấp quyền/hỗ trợ |

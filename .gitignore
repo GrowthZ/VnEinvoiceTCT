@@ -12,6 +12,7 @@ TestResults/
 secrets.*
 taikhoan.md
 docs/hkd.md
+docs/update.md
 *.pfx
 *.key
 **/Downloads/

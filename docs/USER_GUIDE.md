@@ -68,7 +68,16 @@ Sau khi bị ngắt hoặc khởi động lại, vào **Công việc đang chạ
 
 ## Tờ khai, MISA và PDF
 
-**Tờ khai thuế:** nhập XML/PDF, đặt mã/kỳ/trạng thái, chọn dòng và lưu để sửa. Trạng thái luôn ghi rõ do người dùng nhập; kết nối thất bại không có nghĩa là chưa nộp.
+**Tờ khai thuế — tải từ cổng:**
+1. Doanh nghiệp → Sửa: nhập **Tài khoản Thuế điện tử** (thường là `MST-QL`; để trống thì app dùng `MST-QL`) và mật khẩu Thuế điện tử.
+2. Trang Tờ khai thuế: chọn doanh nghiệp, bấm **Đăng nhập Thuế điện tử** và nhập CAPTCHA (đúng chữ thường như trong ảnh). App đăng nhập dichvucong.gdt.gov.vn, đối chiếu MST tổ chức rồi mở Tra cứu tờ khai của thuedientu.gdt.gov.vn. Phiên chỉ giữ trong RAM.
+3. Chọn **Ngày nộp từ/đến**, bấm **Tra cứu tờ khai**. Khoảng dài hơn 1 năm được chia nhiều lượt. Danh sách lưu vào máy và cập nhật trạng thái nếu đã có.
+4. Tích tờ khai (hoặc không tích để tải toàn bộ), bấm **Tải XML + thông báo**. Tệp lưu tại `{thư mục lưu}/{MST}/ToKhai/{năm nộp}/{mã giao dịch}/` với tên `ToKhai_…`, `PhuLuc_…`, `ThongBao_…`. Tệp đã có thì bỏ qua. Cột **Kết quả tải** ghi rõ phần thiếu, ví dụ cổng không cung cấp tệp cho 05/QTT-TNCN.
+5. **Xuất Excel** ra bảng trạng thái tờ khai.
+
+Trạng thái là chữ nguyên văn của cổng lúc tra cứu (cột Nguồn). Tra cứu lỗi không ghi đè dữ liệu. Không có tệp hoặc lỗi kết nối không có nghĩa là chưa nộp.
+
+**Tờ khai thuế — nhập offline:** mở "Nhập tờ khai offline", nhập XML/PDF, đặt mã/kỳ/trạng thái, chọn dòng và lưu để sửa. Trạng thái ghi rõ do người dùng nhập.
 
 **Tích hợp MISA:** mapping theo doanh nghiệp gồm MST đối tác, mã khách hàng/NCC/vật tư, TK Nợ/Có. Thêm/sửa/xóa dòng (phím Delete), lưu, xuất Excel tham khảo. Chưa có template/schema mẫu hoặc kết quả import MISA được xác minh.
 
