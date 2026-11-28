@@ -263,7 +263,8 @@ public sealed class GdtInvoicePortalAdapter(GdtPortalRuntime runtime) : IInvoice
                 SellerTaxCode = key.SellerTaxCode, SellerName = seller, BuyerTaxCode = buyerTaxCode, BuyerName = buyer, IssueDate = Day("tdlhdgoc") ?? default,
                 StatusText = StatusLabels[(Code("tchat") ?? status) == 2 ? 4 : 5]
             },
-            OriginalNote = Get("gchdgoc", false)
+            OriginalNote = Get("gchdgoc", false),
+            ProviderTaxCode = Get("msttcgp", false)
         };
     }
     /// <summary>Dữ liệu chi tiết mà nút "In hóa đơn" của cổng dùng để dựng bản in (frontend: lookupGetInvoiceDetail/MTT).</summary>

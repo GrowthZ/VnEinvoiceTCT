@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 — 28/11/2026 — PDF gốc từ nhà cung cấp hóa đơn
+
+- Nút **PDF gốc NCC** ở "Tải hóa đơn cổng Thuế" và "Hóa đơn điện tử". App đọc MST nhà cung cấp (MSTTCGP) và mã tra cứu ngay trong hóa đơn, mở trang tra cứu của nhà cung cấp trong cửa sổ trình duyệt nhúng (WebView2), tự điền MST người bán và mã, rồi lưu PDF bản thể hiện gốc khi trang trả về.
+- Hỗ trợ: M-Invoice (tự tra cứu, không cần thao tác), Viettel S-Invoice (người dùng hoàn thành ô xác thực), VNPT Invoice (người dùng nhập CAPTCHA), MISA meInvoice. Chạy lần lượt nhiều hóa đơn: lưu xong tự sang hóa đơn kế tiếp, có nút Bỏ qua.
+- PDF gốc lưu cạnh hóa đơn với tên `…_NCC.pdf` kèm `.source.json` ghi nguồn. App kiểm tra là PDF đọc được, không ghi đè. Bản in dựng lại từ cổng vẫn giữ nguyên.
+- **Gắn PDF gốc…**: gắn PDF tải tay hoặc nhận qua email. **Xem PDF gốc**: mở file đã lưu. Cột NCC và PDF NCC trong danh sách hóa đơn từ cổng.
+- Thông báo cuối lượt đếm số hóa đơn chưa hỗ trợ theo từng MST nhà cung cấp, để biết nên bổ sung nhà cung cấp nào.
+- Máy chưa có WebView2 Runtime: mở trang bằng trình duyệt mặc định và copy sẵn mã tra cứu.
+
 ## 0.4.0 — 28/11/2026 — Tải tờ khai thuế từ Thuế điện tử
 
 - Trang **Tờ khai thuế** đăng nhập dichvucong.gdt.gov.vn bằng tài khoản Thuế điện tử đã lưu của doanh nghiệp; người dùng chỉ nhập CAPTCHA. App vào "Tra cứu tờ khai" của thuedientu.gdt.gov.vn qua SSO, đối chiếu MST tổ chức với doanh nghiệp đang chọn.

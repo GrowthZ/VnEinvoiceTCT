@@ -1,10 +1,10 @@
 # VN E-Invoice Manager — Hướng dẫn cài đặt và sử dụng
 
-Phiên bản 0.4.0 (28/11/2026) • Windows 10/11 (64-bit)
+Phiên bản 0.5.0 (28/11/2026) • Windows 10/11 (64-bit)
 
 VN E-Invoice Manager giúp kế toán quản lý hóa đơn điện tử của nhiều doanh nghiệp trên cùng một máy:
 - tra cứu danh sách hóa đơn mua vào, bán ra trên cổng hóa đơn điện tử của cơ quan Thuế (hoadondientu.gdt.gov.vn);
-- tải XML và PDF của các hóa đơn cần dùng;
+- tải XML và PDF của các hóa đơn cần dùng, kể cả PDF gốc từ nhà cung cấp hóa đơn (M-Invoice, Viettel, VNPT, MISA);
 - tra cứu và tải tờ khai thuế đã nộp cùng thông báo của cơ quan Thuế (Thuế điện tử);
 - xuất Excel và lưu trữ toàn bộ dữ liệu ngay trên máy của bạn.
 
@@ -183,6 +183,18 @@ Phiên đăng nhập được giữ trong lúc phần mềm còn mở. Đóng ph
 - PDF được dựng theo mẫu **"In hóa đơn"** của cổng Thuế (giống khi bấm In hóa đơn trên trang web) và in bằng Microsoft Edge.
 - Đây **không phải** file PDF gốc do nhà cung cấp hóa đơn điện tử phát hành.
 - Máy không có Edge: phần mềm lưu bản HTML cùng mẫu. Mở file đó và chọn In → Lưu dưới dạng PDF.
+
+**Lấy PDF gốc của nhà cung cấp hóa đơn (PDF NCC):**
+1. Tích hóa đơn (không tích = toàn bộ danh sách đang hiển thị), bấm **PDF gốc NCC**. Ở trang **Hóa đơn điện tử** cũng có nút này.
+2. Phần mềm đọc nhà cung cấp và mã tra cứu ghi trong hóa đơn, rồi mở cửa sổ trang tra cứu của nhà cung cấp với MST người bán và mã đã điền sẵn.
+   - **M-Invoice:** tự tra cứu và lưu PDF, bạn không cần làm gì.
+   - **Viettel:** hoàn thành ô xác thực (kéo thanh trượt ghép hình), bấm **Tìm kiếm**.
+   - **VNPT:** nhập mã xác thực trong ảnh, bấm **Tìm kiếm**; trên trang kết quả bấm tải PDF.
+   - **MISA:** trang tự tra cứu; nếu chưa tự lưu, bấm tải PDF trên trang kết quả.
+3. Lưu xong, cửa sổ tự chuyển sang hóa đơn tiếp theo. Bấm **Bỏ qua ›** để bỏ hóa đơn đang mở.
+4. PDF gốc lưu cạnh hóa đơn với tên kết thúc bằng `_NCC.pdf`; cột **PDF NCC** hiện ✓. Chuột phải → **Xem PDF gốc NCC** để mở.
+
+Hóa đơn của nhà cung cấp chưa hỗ trợ, hoặc PDF nhận qua email: chuột phải → **Gắn PDF gốc NCC…** rồi chọn file PDF. Dòng trạng thái cuối lượt cho biết bao nhiêu hóa đơn chưa hỗ trợ, theo từng MST nhà cung cấp; hãy gửi thông tin này cho đơn vị cung cấp phần mềm để được bổ sung.
 
 ---
 

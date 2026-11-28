@@ -1,0 +1,24 @@
+<Window Style="{StaticResource {x:Type Window}}" x:Class="VnEinvoice.Desktop.ProviderLookupWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf" Title="Tải PDF gốc từ nhà cung cấp hóa đơn" Width="1180" Height="820" MinWidth="800" MinHeight="500" WindowStartupLocation="CenterOwner">
+ <DockPanel>
+  <Border DockPanel.Dock="Top" Background="White" BorderBrush="#DEE7ED" BorderThickness="0,0,0,1" Padding="16,10">
+   <DockPanel>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+     <Button x:Name="CopyButton" Content="Copy mã" Click="Copy_Click" ToolTip="Copy mã tra cứu để dán vào trang nếu trang chưa tự điền"/>
+     <Button x:Name="ReloadButton" Content="Tải lại trang" Click="Reload_Click" Background="#66788A"/>
+     <Button x:Name="ExternalButton" Content="Mở bằng trình duyệt" Click="External_Click" Background="#66788A" ToolTip="Mở trang tra cứu bằng trình duyệt mặc định và copy mã; tải PDF xong thì dùng Gắn PDF gốc"/>
+     <Button x:Name="SkipButton" Content="Bỏ qua ›" Click="Skip_Click" Background="#A66011"/>
+     <Button Content="Đóng" IsCancel="True" Click="Close_Click" Background="#A54343"/>
+    </StackPanel>
+    <StackPanel>
+     <TextBlock x:Name="TitleText" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+     <TextBlock x:Name="CodeText" Foreground="#1F6FB2" Margin="0,2,0,0"/>
+     <TextBlock x:Name="StatusText" Foreground="#087F8C" TextWrapping="Wrap" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite"/>
+    </StackPanel>
+   </DockPanel>
+  </Border>
+  <Grid>
+   <wv2:WebView2 x:Name="Web"/>
+   <TextBlock x:Name="FallbackText" Visibility="Collapsed" TextWrapping="Wrap" Margin="40" FontSize="15" Text="Máy chưa có Microsoft Edge WebView2 Runtime nên không mở được trang tra cứu trong phần mềm. Bấm Mở bằng trình duyệt (mã tra cứu được copy sẵn), tải PDF về rồi dùng Gắn PDF gốc. Có thể cài WebView2 Runtime miễn phí từ Microsoft."/>
+  </Grid>
+ </DockPanel>
+</Window>

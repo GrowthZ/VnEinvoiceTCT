@@ -21,7 +21,7 @@
 
 | ID | Module | Story | Rủi ro/ghi chú |
 | --- | --- | --- | --- |
-| INV-05 | 2 | Tải PDF NCC | Provider-specific, xác minh quyền truy cập; thất bại thì manual lookup |
+| INV-05 | 2 | Tải PDF NCC | Đã làm 28/11/2026: WebView2 tra cứu có người dùng hỗ trợ (M-Invoice, Viettel, VNPT, MISA) + gắn PDF tay. Còn: thêm NCC theo thống kê, nhập từ email |
 | INV-06 | 2 | Cảnh báo MST/địa chỉ | Có dữ liệu chính thức + timestamp, tránh kết luận tuyệt đối |
 | TAX-01 | 3 | Danh sách hồ sơ đã nộp | Đã làm 28/11/2026: dichvucong → SSO eTax "Tra cứu tờ khai" (GdtEtaxPortal) |
 | TAX-02 | 3 | Batch XML/PDF tờ khai | Đã làm 28/11/2026: XML tờ khai + phụ lục + thông báo, lưu theo năm/mã giao dịch, bỏ qua tệp đã có |

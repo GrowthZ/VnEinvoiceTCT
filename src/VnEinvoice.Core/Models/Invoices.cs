@@ -36,6 +36,8 @@ public sealed class InvoiceMetadata
     public InvoiceMetadata? Original { get; set; }
     /// <summary>Ghi chú/lý do thay thế, điều chỉnh (gchdgoc).</summary>
     public string OriginalNote { get; set; } = string.Empty;
+    /// <summary>MST tổ chức cung cấp giải pháp HĐĐT (msttcgp); rỗng nếu cổng không trả.</summary>
+    public string ProviderTaxCode { get; set; } = string.Empty;
 }
 
 /// <summary>Hóa đơn sau khi parse XML; giữ liên kết hóa đơn gốc/chỉnh sửa.</summary>

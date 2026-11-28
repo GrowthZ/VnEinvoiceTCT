@@ -81,6 +81,8 @@ Trạng thái là chữ nguyên văn của cổng lúc tra cứu (cột Nguồn)
 
 **Tích hợp MISA:** mapping theo doanh nghiệp gồm MST đối tác, mã khách hàng/NCC/vật tư, TK Nợ/Có. Thêm/sửa/xóa dòng (phím Delete), lưu, xuất Excel tham khảo. Chưa có template/schema mẫu hoặc kết quả import MISA được xác minh.
 
+**PDF gốc nhà cung cấp (NCC):** nút **PDF gốc NCC** đọc MSTTCGP và mã tra cứu trong hóa đơn, mở trang tra cứu của NCC trong WebView2, tự điền mã và lưu PDF `…_NCC.pdf` khi trang trả về (M-Invoice tự động; Viettel/VNPT cần người dùng hoàn thành CAPTCHA). **Gắn PDF gốc** dùng cho NCC chưa hỗ trợ. Không tự giải CAPTCHA của NCC.
+
 **Cài đặt → Ghép PDF:** thêm file, dùng Lên/Xuống để sắp xếp, bỏ file không cần, ghép ra tên mới. PDF lỗi/mật khẩu không được bỏ qua âm thầm. PDF ghép không phải một bản gốc do nhà cung cấp phát hành.
 
 ## Bảo mật, backup và restore

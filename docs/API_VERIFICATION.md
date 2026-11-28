@@ -148,6 +148,19 @@ Chưa kiểm chứng trên cổng thật:
 - Thông báo lỗi khi tra quá 10 ngày.
 - Nguồn dữ liệu `sco-query` còn lệch như đo 17/10/2026 hay không. Bỏ lấy nhiều mẫu vì mỗi mẫu tốn một CAPTCHA. Phân trang vẫn chỉ nhận trang có `total` cao nhất.
 
+## PDF gốc từ nhà cung cấp hóa đơn (NCC) — đọc frontend và chạy thử 28/11/2026
+
+Nghiên cứu đầy đủ: `plans/reports/research-261128-0105-provider-original-invoice-retrieval.md`.
+
+- **Nhận diện:** XML có `TTChung/MSTTCGP`, JSON chi tiết của cổng có `msttcgp`; mã tra cứu nằm trong `TTKhac/TTin` (XML) hoặc `ttkhac/cttkhac/...` (`ttruong`/`dlieu`, JSON). Dữ liệu thật trên máy phát triển: M-Invoice 24, VNPT 8, Viettel 1, không ghi NCC 9.
+- **Viettel** `vinvoice.viettel.vn/utilities/invoice-search`: form Angular có `supplierTaxCode`, `reservationCode` (mã số bí mật) và một ô xác thực bắt buộc (28/11 là thanh trượt ghép hình). PDF trả từ `POST /api/services/einvoicequery/sync/utility/downloadPDF?taxCode=`. Một request thử không kèm xác thực vẫn nhận PDF, nghĩa là server chưa kiểm tra. App **không** dựa vào kẽ hở này: người dùng tự hoàn thành ô xác thực.
+- **M-Invoice** `tracuuhoadon.minvoice.com.vn/?mst=&sbm=`: form React `taxCode`/`checkCode`, reCAPTCHA v3 chạy ngầm, PDF từ `api/Search/SearchInvoiceCaptcha`. Chạy thử qua WebView2 với hóa đơn thật: tự điền, tự tra cứu và lưu được PDF bản thể hiện gốc (3/3 hóa đơn, khoảng 315 KB mỗi file).
+- **VNPT** `tracuuhoadon.vnpt-invoice.com.vn` (cổng chung) hoặc `<MST bán>-tt78.vnpt-invoice.com.vn`: form `strFkey` (= `Fkey` trong hóa đơn) + CAPTCHA ảnh `captch`. Đã kiểm tra bước tự điền bằng ảnh chụp; chưa chạy hết vòng vì cần người nhập CAPTCHA. Có người bán VNPT không có subdomain theo MST, nên dùng cổng chung.
+- **MISA** `www.meinvoice.vn/tra-cuu/`: `#txtCode` + `#btnSearchInvoice`; CAPTCHA chỉ hiện sau 5 lần nhập sai. Chưa có hóa đơn MISA thật để chạy thử.
+- **Bắt PDF:** WebView2 `WebResourceResponseReceived` (phản hồi `pdf`/`octet-stream` từ host của NCC) và `DownloadStarting` (kể cả `blob:`). Chỉ lưu khi nội dung bắt đầu bằng `%PDF-`, PDFsharp mở được, và (nếu NCC có khai báo) URL đúng API trả PDF. Điều hướng cấp trang chỉ trong host của NCC. App không tự giải CAPTCHA của NCC.
+
+Code: `src/VnEinvoice.Application/OriginalInvoices.cs`, `src/VnEinvoice.Infrastructure/OriginalPdfs.cs`, `src/VnEinvoice.Desktop/ProviderLookupWindow.xaml(.cs)`, `MainViewModel.OriginalPdf.cs`. Test: `LookupProvidersTests`, `OriginalPdfTests`.
+
 ## Tờ khai thuế: dichvucong → Thuế điện tử — đo trực tiếp 28/11/2026
 
 Người dùng đồng ý cho đăng nhập thật bằng tài khoản Thuế điện tử của một doanh nghiệp. Chỉ đọc: không nộp, không sửa hồ sơ. Không lưu mật khẩu, cookie hoặc dữ liệu tờ khai vào repository. Fixture test là dữ liệu tổng hợp, chỉ giữ cấu trúc trang.

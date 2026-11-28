@@ -31,7 +31,10 @@ public partial class InvoiceRow(StoredInvoice invoice) : ObservableObject
     public string Partner => Invoice.Direction == InvoiceDirection.Incoming ? Detail.SellerName : Detail.BuyerName;
     public string Status => Detail.Status switch { InvoiceLifecycleStatus.Original => "Gốc", InvoiceLifecycleStatus.Adjusted => "Điều chỉnh", InvoiceLifecycleStatus.Replaced => "Thay thế/liên quan", InvoiceLifecycleStatus.Cancelled => "Đã hủy", _ => "Chưa xác minh" };
     public string XmlStatus => File.Exists(Detail.SourceXmlPath) ? "Đã lưu XML" : "Thiếu XML";
-    public string PdfStatus => "Chưa có PDF NCC";
+    /// <summary>PDF gốc tải từ trang tra cứu của NCC (…_NCC.pdf).</summary>
+    public string? OriginalPdfPath { get; set; }
+    public string PdfStatus => File.Exists(OriginalPdfPath) ? "Có PDF NCC" : "Chưa có PDF NCC";
+    public void RefreshOriginalPdf() => OnPropertyChanged(nameof(PdfStatus));
     [ObservableProperty] private bool isSelected;
 }
 
@@ -50,6 +53,11 @@ public partial class PortalInvoiceRow(InvoiceMetadata invoice) : ObservableObjec
     public bool Done => File.Exists(PdfPath) && (File.Exists(XmlPath) || !Invoice.HasXml);
     public string XmlMark => File.Exists(XmlPath) ? "✓" : "";
     public string PdfMark => File.Exists(PdfPath) ? "✓" : "";
+    /// <summary>PDF gốc tải từ trang tra cứu của NCC (…_NCC.pdf); khác bản in dựng lại từ cổng.</summary>
+    public string? OriginalPdfPath { get; set; }
+    public string OriginalMark => File.Exists(OriginalPdfPath) ? "✓" : "";
+    public string ProviderName => LookupProviders.All.FirstOrDefault(p => p.TaxCodes.Contains(Invoice.ProviderTaxCode.Split('-')[0]))?.Name ?? Invoice.ProviderTaxCode;
+    public void RefreshOriginalPdf() => OnPropertyChanged(nameof(OriginalMark));
     partial void OnStatusChanged(string value) { OnPropertyChanged(nameof(XmlMark)); OnPropertyChanged(nameof(PdfMark)); }
     /// <summary>Khóa giống WorkspaceDatabase (MST bán|mẫu|ký hiệu|số) để nhận ra hóa đơn đã nhập.</summary>
     public static string Key(string seller, string template, string symbol, string number) => $"{seller}|{template}|{symbol}|{number.TrimStart('0')}";
@@ -199,7 +207,7 @@ public partial class MainViewModel(WorkspaceDatabase db, ExcelService excel, Job
     }
     private async Task LoadAccount(CancellationToken ct)
     {
-        allInvoices = SelectedAccount == null ? [] : (await db.InvoicesAsync(SelectedAccount.Id, ct)).Select(i => new InvoiceRow(i)).ToList();
+        allInvoices = SelectedAccount is not { } loaded ? [] : (await db.InvoicesAsync(loaded.Id, ct)).Select(i => new InvoiceRow(i) { OriginalPdfPath = OriginalPdfPathFor(loaded, i) }).ToList();
         Filings.Clear(); Mappings.Clear();
         if (SelectedAccount != null)
         {
@@ -321,6 +329,7 @@ public partial class MainViewModel(WorkspaceDatabase db, ExcelService excel, Job
         {
             var row = new PortalInvoiceRow(i);
             if (PdfPathFor(account, i) is var pdf && File.Exists(pdf)) row.PdfPath = pdf;
+            row.OriginalPdfPath = OriginalPdfPathFor(account, i);
             if (stored.TryGetValue(PortalInvoiceRow.Key(i), out var s)) { row.Stored = s; row.XmlPath = s.Detail.SourceXmlPath; row.Status = PortalInvoiceRow.Existing; }
             else if (!i.HasXml) row.Status = PortalInvoiceRow.NoXml;
             return row;
