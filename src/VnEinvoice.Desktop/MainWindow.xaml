@@ -79,7 +79,7 @@
       <Button Content="Xuất Excel" Command="{Binding ExportTaxReturnsCommand}" Style="{StaticResource ToolButton}"/>
       <Button Content="Mở thư mục" Command="{Binding OpenFilingFolderCommand}" Style="{StaticResource ToolButton}"/>
       <Button Content="Mở tệp" Command="{Binding OpenFilingCommand}" Style="{StaticResource ToolButton}"/>
-      <Button Content="Mở Thuế điện tử" Command="{Binding OpenEtaxCommand}" Style="{StaticResource ToolButton}" Background="#66788A"/>
+      <Button Content="Mở dichvucong" Command="{Binding OpenEtaxCommand}" ToolTip="Mở trang đăng nhập dichvucong.gdt.gov.vn trên trình duyệt (tài khoản Thuế điện tử)" Style="{StaticResource ToolButton}" Background="#66788A"/>
      </WrapPanel></Border>
      <Expander DockPanel.Dock="Top" Header="Nhập tờ khai offline (XML/PDF có sẵn trên máy)" Margin="0,0,0,8"><Border Style="{StaticResource Toolbar}"><WrapPanel>
       <StackPanel><TextBlock Text="Mã tờ khai"/><TextBox Text="{Binding FilingCode}" Width="160"/></StackPanel>

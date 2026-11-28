@@ -1,6 +1,6 @@
 # VN E-Invoice Manager — Hướng dẫn cài đặt và sử dụng
 
-Phiên bản 0.6.2 (28/11/2026) • Windows 10/11 (64-bit)
+Phiên bản 0.6.3 (28/11/2026) • Windows 10/11 (64-bit)
 
 VN E-Invoice Manager giúp kế toán quản lý hóa đơn điện tử của nhiều doanh nghiệp trên cùng một máy:
 - tra cứu danh sách hóa đơn mua vào, bán ra trên cổng hóa đơn điện tử của cơ quan Thuế (hoadondientu.gdt.gov.vn);
@@ -223,6 +223,8 @@ Muốn đổi nơi lưu: vào **Cài đặt → Thư mục lưu tài liệu mớ
   3. Chọn **Ngày nộp từ/đến**, bấm **Tra cứu tờ khai**. Danh sách hiện mã tờ khai, kỳ, lần nộp, ngày nộp và trạng thái của cổng.
   4. Tích các tờ khai cần lấy (không tích = tất cả), bấm **Tải XML + thông báo**. File nằm trong thư mục lưu, mục `MST\ToKhai\năm\mã giao dịch`. Bấm **Mở thư mục** để xem.
   5. **Xuất Excel** để có bảng trạng thái tờ khai.
+
+  Nút **Mở dichvucong** mở trang đăng nhập dichvucong.gdt.gov.vn trên trình duyệt, khi cần thao tác trực tiếp trên cổng.
 
   Một số tờ khai (ví dụ quyết toán TNCN 05/QTT) cổng không cho tải file; cột **Kết quả tải** sẽ ghi rõ. Tờ khai có sẵn trên máy thì dùng mục **Nhập tờ khai offline**.
 - **Báo cáo Excel**: xuất báo cáo 10 sheet từ các hóa đơn đã lưu trên máy (tổng hợp, chi tiết hàng hóa, theo thuế suất, hóa đơn điều chỉnh/thay thế, hóa đơn cần kiểm tra).

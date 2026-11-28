@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3 — 28/11/2026 — Mở đúng cổng dịch vụ công
+
+- Nút **Mở Thuế điện tử** ở trang Tờ khai thuế đổi thành **Mở dichvucong** và mở trang đăng nhập dichvucong.gdt.gov.vn thay cho thuedientu.gdt.gov.vn. Đăng nhập trong phần mềm vẫn qua dichvucong như trước.
+
 ## 0.6.2 — 28/11/2026 — Logo ứng dụng
 
 - Logo mới (tờ hóa đơn và dấu tích trên nền navy) cho file chạy, thanh taskbar, lối tắt Desktop/Start Menu, bộ cài Setup (kèm màn hình chờ khi cài) và thanh bên trái của phần mềm.

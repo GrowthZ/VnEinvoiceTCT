@@ -687,7 +687,7 @@ public partial class MainViewModel(WorkspaceDatabase db, ExcelService excel, Job
     [RelayCommand] private Task OpenXmlAsync() => Run(ct => { if (SelectedInvoice?.Detail.SourceXmlPath is string path) { if (!File.Exists(path)) throw new InvalidDataException("Không tìm thấy XML gốc."); Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { path }, UseShellExecute = false }); } return Task.CompletedTask; });
     [RelayCommand] private Task OpenStorageAsync() => Run(ct => { Directory.CreateDirectory(settings.InvoiceRoot); OpenTrusted(settings.InvoiceRoot); return Task.CompletedTask; });
     [RelayCommand] private void OpenPortal() => OpenTrusted("https://hoadondientu.gdt.gov.vn/");
-    [RelayCommand] private void OpenEtax() => OpenTrusted("https://thuedientu.gdt.gov.vn/");
+    [RelayCommand] private void OpenEtax() => OpenTrusted("https://dichvucong.gdt.gov.vn/tthc/login");
     [RelayCommand] private void AddMapping() => Mappings.Add(new());
     [RelayCommand] private Task SaveMappingsAsync() => Run(async ct => { await db.SaveMappingsAsync(RequireAccount().Id, Mappings); Message = "Đã lưu mapping của doanh nghiệp."; });
     [RelayCommand] private Task ExportMappingsAsync() => Run(async ct => { RequireAccount(); var path = SaveFile("MappingThamKhao.xlsx", "Excel (*.xlsx)|*.xlsx"); if (path != null) { await ExcelService.WriteAsync(path, Mappings.ToArray(), ct); Message = "Đã xuất mapping tham khảo; chưa xác minh tương thích MISA."; } });
