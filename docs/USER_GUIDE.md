@@ -74,10 +74,11 @@ Sau khi bị ngắt hoặc khởi động lại, vào **Công việc đang chạ
 
 **Tờ khai thuế — tải từ cổng:**
 1. Doanh nghiệp → Sửa: nhập **Tài khoản Thuế điện tử** (thường là `MST-QL`; để trống thì app dùng `MST-QL`) và mật khẩu Thuế điện tử.
-2. Trang Tờ khai thuế: chọn doanh nghiệp, bấm **Đăng nhập Thuế điện tử** và nhập CAPTCHA (đúng chữ thường như trong ảnh). App đăng nhập dichvucong.gdt.gov.vn, đối chiếu MST tổ chức rồi mở Tra cứu tờ khai của thuedientu.gdt.gov.vn. Phiên chỉ giữ trong RAM.
-3. Chọn **Ngày nộp từ/đến**, bấm **Tra cứu tờ khai**. Khoảng dài hơn 1 năm được chia nhiều lượt. Danh sách lưu vào máy và cập nhật trạng thái nếu đã có.
-4. Tích tờ khai (hoặc không tích để tải toàn bộ), bấm **Tải XML + thông báo**. Tệp lưu tại `{thư mục lưu}/{MST}/ToKhai/{năm nộp}/{mã giao dịch}/` với tên `ToKhai_…`, `PhuLuc_…`, `ThongBao_…`. Tệp đã có thì bỏ qua. Cột **Kết quả tải** ghi rõ phần thiếu, ví dụ cổng không cung cấp tệp cho 05/QTT-TNCN.
-5. **Xuất Excel** ra bảng trạng thái tờ khai.
+2. Trang Tờ khai thuế: chọn doanh nghiệp, bấm **Đăng nhập dịch vụ công** và nhập CAPTCHA (đúng chữ thường như trong ảnh). App đăng nhập dichvucong.gdt.gov.vn và đối chiếu MST tổ chức. Phiên chỉ giữ trong RAM.
+3. **Ngày nộp từ/đến** mặc định là tháng đầu của quý hiện tại; chọn "từ ngày" thì "đến ngày" tự về cuối tháng đó. Cổng cho tra tối đa 30 ngày mỗi lượt.
+4. Nhập **Mã xác nhận** trong ảnh cạnh nút tra cứu (cổng đòi mã mới ở mỗi lượt; nút ↻ lấy mã khác), bấm **Tra cứu hồ sơ**. App đọc mục "Tra cứu hồ sơ đã nộp trên DVC", đủ mọi trang, lưu danh sách vào máy và cập nhật trạng thái nếu đã có. Danh sách gồm mọi hồ sơ đã nộp trên dịch vụ công (tờ khai, văn bản đề nghị gia hạn…).
+5. Tích hồ sơ (hoặc không tích để tải toàn bộ), bấm **Tải tờ khai + thông báo**. Cổng chỉ cho tải hồ sơ thuộc lượt tra cứu gần nhất: tải ngay sau khi tra cứu tháng đó. Tệp lưu tại `{thư mục lưu}/{MST}/ToKhai/{năm nộp}/{mã hồ sơ}/` với tên `ToKhai_…` (XML giải nén từ zip của cổng) và `ThongBao_…`. Tệp đã có thì bỏ qua. Cột **Kết quả tải** ghi rõ phần thiếu.
+6. **Xuất Excel** ra bảng trạng thái tờ khai.
 
 Trạng thái là chữ nguyên văn của cổng lúc tra cứu (cột Nguồn). Tra cứu lỗi không ghi đè dữ liệu. Không có tệp hoặc lỗi kết nối không có nghĩa là chưa nộp.
 

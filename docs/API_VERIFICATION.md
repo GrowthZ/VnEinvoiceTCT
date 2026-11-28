@@ -161,35 +161,38 @@ Nghiên cứu đầy đủ: `plans/reports/research-261128-0105-provider-origina
 
 Code: `src/VnEinvoice.Application/OriginalInvoices.cs`, `src/VnEinvoice.Infrastructure/OriginalPdfs.cs`, `src/VnEinvoice.Desktop/ProviderLookupWindow.xaml(.cs)`, `MainViewModel.OriginalPdf.cs`. Test: `LookupProvidersTests`, `OriginalPdfTests`.
 
-## Tờ khai thuế: dichvucong → Thuế điện tử — đo trực tiếp 28/11/2026
+## Tờ khai thuế: Tra cứu hồ sơ đã nộp trên dịch vụ công — đo trực tiếp 28/11/2026
 
-Người dùng đồng ý cho đăng nhập thật bằng tài khoản Thuế điện tử của một doanh nghiệp. Chỉ đọc: không nộp, không sửa hồ sơ. Không lưu mật khẩu, cookie hoặc dữ liệu tờ khai vào repository. Fixture test là dữ liệu tổng hợp, chỉ giữ cấu trúc trang.
+Người dùng đồng ý cho đăng nhập thật bằng tài khoản Thuế điện tử của một doanh nghiệp. Chỉ đọc: không nộp, không sửa hồ sơ. Không lưu mật khẩu, cookie hoặc dữ liệu hồ sơ vào repository. Fixture test là dữ liệu tổng hợp, chỉ giữ cấu trúc trang.
 
-**Đăng nhập** (`https://dichvucong.gdt.gov.vn/tthc/`, Spring, trang dựng trên server):
+Đến 0.6.x app SSO sang thuedientu.gdt.gov.vn ("Tra cứu tờ khai", module 360103). Từ 0.7.0 app dùng mục **Tra cứu hồ sơ → Tra cứu hồ sơ đã nộp trên DVC** (`/tthc/tchs`) ngay trên dichvucong; không còn gửi request nào sang thuedientu.
+
+**Đăng nhập** (`https://dichvucong.gdt.gov.vn/tthc/`, Spring + Thymeleaf + htmx):
 - `GET /tthc/login` trả cookie `JSESSIONID` và `<meta name="csrf-token">`. `GET /tthc/login/getCaptcha?<ms>` trả ảnh PNG 150×38, chữ thường và số.
 - `POST /tthc/loginLDAP`, form `tenDN`, `matKhau` = Base64 của UTF-8 (`btoa(unescape(encodeURIComponent()))`), `doiTuong=DN`, `captcha`, header `X-XSRF-TOKEN`. Kết quả là JSON `status`: `200` hoặc `201` (có khảo sát) là thành công; `999` kèm `desc` là lỗi, ví dụ "Mã captcha không đúng, vui lòng thử lại.".
 - Sau khi đăng nhập, Spring đổi mã CSRF; trang `/tthc/home` có `MST tổ chức: <MST>` và `<span class="ten_dn">`. App đối chiếu MST này với doanh nghiệp đang chọn.
-- `POST /tthc/logout` (JSON, header CSRF) đăng xuất dichvucong. Phiên eTax đã SSO vẫn dùng được sau đó và tự hết hạn.
+- `POST /tthc/logout` (JSON, header CSRF) đăng xuất. Chưa đăng nhập hoặc hết phiên: request htmx nhận `403` kèm `HX-Refresh: true`.
 
-**SSO sang Thuế điện tử**: trang "Dịch vụ khác" → DN → "Tra cứu tờ khai" có `moduleID 360103`, gọi `POST /tthc/sso/redirect-to-service?module=360103`. Phản hồi là URL `https://thuedientu.gdt.gov.vn/etaxnnt/?vnconnect=SSOTHUE&code=…&module=360103`. Chuỗi bước đi: 302 → trang `window.location.href` (`corpJumpProc`) → form tự submit (`corpUserLoginProc`/`startSSO_TTHC`) → trang kiểm tra plugin ký số (`goProcForm`). Khi plugin trả lời, frontend gọi `goProc('corporateHomeProc','startTTHC')`; tra cứu không cần ký số nên app gửi thẳng sự kiện này. Tiếp đó là form tự submit `traCuuToKhaiProc` → trang có `traCuuKhaiForm` (`dse_sessionId`, `dse_processorId`, `dse_pageId`).
+**Tra cứu** (form `#form-search-advanced`, kết quả htmx thay `#table-container`):
+- `GET /tthc/ho-so/search?maNghiepVu=&maTTHC=&maToKhai=&maHoSo=&tuNgay=dd/MM/yyyy&denNgay=dd/MM/yyyy&scope_tdt1=SELF&mstUyQuyen_tdt1=&captcha=<mã>`, header `HX-Request`. Ngày là **ngày nộp**. Frontend chặn khoảng > `RANGE_SEARCH_DAYS = 30` ngày (đến − từ), nên một tháng là một lượt.
+- **Mỗi lượt tìm kiếm cần mã xác nhận riêng**: ảnh `GET /tthc/getCaptcha?<ms>` (khác ảnh đăng nhập). Sai hoặc thiếu mã: `400 text/plain` "Mã captcha không chính xác, vui lòng thử lại!". Sau mỗi lượt (đúng hay sai) frontend lấy ảnh mới và xóa ô nhập.
+- Phân trang: `onChangePage(n, 10)` gửi lại form kèm `page=n&size=10`; lúc đó ô mã xác nhận đã bị xóa nên `captcha=` rỗng, và cổng vẫn trả kết quả. Quan sát thêm: có `page` thì cổng không kiểm tra mã. **App không dùng điều này để bỏ qua CAPTCHA**: chỉ gọi trang sau (hoặc mở lại một trang) của đúng khoảng ngày vừa tra kèm mã người dùng nhập.
+- Kết quả: "Trang `<input id="gotoPageInput" value="n">` /`<span id="totalPage">y</span>` - Tổng số bản ghi: `<span>z</span>`", 10 dòng một trang. Cột: STT, Thao tác, Mã hồ sơ (ví dụ `G12.18-261012-00097884`), Tên TTHC, Tờ khai ("04/GTGT - TỜ KHAI…"), Kỳ tính thuế ("Q3/2026", hoặc một ngày với hồ sơ không phải tờ khai), Loại tờ khai, Lần nộp bổ sung, Lần nộp, Cơ quan thuế tiếp nhận, Ngày nộp (`dd/MM/yyyy HH:mm`), Trạng thái (badge, ví dụ "Đã chấp nhận"). Cột "Hồ sơ đính kèm" nằm trong comment HTML. Không có kết quả: "Không có dữ liệu", `totalPage` 0.
+- Bảng gồm mọi thủ tục đã nộp trên dịch vụ công, không chỉ tờ khai (ví dụ văn bản đề nghị gia hạn nộp thuế GDNGHNT26).
 
-**Tra cứu** (khung IBM `dse_*`, giữ trạng thái theo phiên):
-- `POST /etaxnnt/Request` với `dse_processorState=viewTraCuuTkhai`, `dse_nextEventName=query`, `maTKhai=00` (tất cả), `ma_gd`, `qryFromDate`/`qryToDate` dạng `dd/MM/yyyy` theo **ngày nộp**. Frontend chặn khoảng ngày > 1 năm (yyyyMMdd đến − từ > 10000) và ngày sau hôm nay.
-- Mỗi trang có 10 tờ khai, bảng `tbody#allResultTableBody`. Dòng chính có STT nguyên; dòng `n.1` là phụ lục, link `downloadBke('id')`. Cột thứ 12 nằm trong comment HTML nên phải bỏ comment trước khi tách ô. Một số tờ khai (05/QTT-TNCN) không có link `downloadTkhai`.
-- Trang sau gọi `GET aGotoURL + "&pn=N"`. Dòng "Trang x/<b>y</b>. Có <b>z</b> bản ghi" cho biết tổng; app đọc đủ rồi so với tổng (năm 2025: 14/14, 2 trang). Không có kết quả thì cổng hiện "Chưa có tờ khai nào được gửi thỏa mãn điều kiện tra cứu trên!".
-
-**Tải tệp**:
-- `GET …&dse_nextEventName=downTkhai&messageId=<mã giao dịch>` trả `application/octet-stream`, `Content-Disposition: attachment;filename=ETAX<id>.xml`. XML có namespace `http://kekhaithue.gdt.gov.vn/TKhaiThue`, MST ở `NNT/mst`. Phụ lục: `downBke`, có thể là `.xls`.
-- Thông báo: `GET …viewTBao&ctMaGDich=<id>` trả bảng `table#tbl_tracuu`, link `downloadFile('id')`. Tải bằng `POST` với `dse_processorState=dsTBaoViewPage`, `dse_nextEventName=download`, `messageId`. Kết quả là XML `TBaoThue` (MST ở `NNhanTBaoThue/maNNhan`), ví dụ "Tiếp nhận…" và "Chấp nhận/Không chấp nhận…".
-- Không có tệp: cổng trả lại trang tra cứu với `chkFile = '1'` ("Không tìm thấy tệp"). Phiên eTax hết hạn: trang chứa `/etaxnnt/jsp/timeout.jsp`.
-- **Chỉ tải được tệp của dòng thuộc kết quả đang hiển thị.** Sau một lượt tra cứu rỗng, tải tờ khai của lượt trước bị báo "Không tìm thấy tệp". Frontend điền ngày theo năm ở ký tự 4–7 của mã giao dịch 17 số khi nhập ô "Mã giao dịch". Vì vậy `GdtEtaxPortal` ghi nhớ các dòng đang hiển thị; dòng không có trong đó thì app tra lại đúng `ma_gd` trước khi tải. Đã kiểm chứng trên cổng thật: tra 2025 → tra 2026 rỗng → tải tờ khai của 2025 thành công, kèm phụ lục `.xls` và 2 thông báo; dòng không có link thì nhận "Không tìm thấy tệp".
+**Chi tiết và tải tệp**:
+- `GET /tthc/tchs/files/detail/<mã hồ sơ>?loai=` (trang đầy đủ, có `meta csrf-token` và `var token`). Nút "Tải xuống" hồ sơ: `<a onclick="downloadHoSo(this)" data-mahoso data-is-thue-dien-tu="false">`. Modal `#modalThongBao`: mỗi thông báo có tiêu đề ("V/v: Tiếp nhận hồ sơ thuế điện tử TT19"), thời điểm `HH:mm dd/MM/yyyy` và `data-id` (chuỗi số).
+- Trước khi tải, frontend gọi `GET /tthc/tchs/validateIdTkhai?idTKhai=<mã hồ sơ>`: `200` hợp lệ, `400` thì báo "ID không hợp lệ hoặc phiên làm việc đã hết hạn". **Cổng chỉ trả `200` cho hồ sơ thuộc trang kết quả đang hiển thị**: sau khi tra tháng khác thì hồ sơ cũ bị `400`. App nhớ trang của từng hồ sơ trong lượt tra cứu và mở lại đúng trang đó trước khi kiểm tra.
+- Hồ sơ: `POST /tthc/tchs/downloadhoso`, JSON `{"maHoSo": …}`, header `X-XSRF-TOKEN` = token trang chi tiết. Trả JSON `{fileName: "files_<mã>.zip", fileType: "application/zip", content: <base64>}`. Zip chứa `files_<mã>_0.xml`: XML `HSoThueDTu` (namespace `http://kekhaithue.gdt.gov.vn/TKhaiThue`), MST ở `NNT/mst`. Hồ sơ có `data-is-thue-dien-tu="true"` dùng `downloadhoso-tdt?loaiTraCuu=`; app chưa hỗ trợ và báo rõ.
+- Thông báo: `POST /tthc/tchs/downloadthongbao`, JSON `{"idTbao": …, "loaiTBao": ""}`. Trả `{fileName: "Thong bao_<id>.xml", fileType: "xml", content: <base64>}`: XML `TBaoThueDTu`, MST ở `NNhanTBaoThue/maNNhan`.
+- Tài liệu đính kèm: `POST /tthc/tchs/data-tai-lieu-dkem {"maHso": …}` trả `{"status":"00","data":null}` với các hồ sơ đã thử; app chưa dùng.
 
 Giới hạn đã biết:
-- Mới kiểm với một doanh nghiệp, một tài khoản `-QL`. Chưa kiểm: tài khoản có nhiều MST (trang chọn MST `homelogin/checkMST`), đăng nhập VNeID, tờ khai bị từ chối.
-- CAPTCHA ảnh không dùng OCR (Tesseract đang cấu hình cho chữ in hoa của HĐĐT). Người dùng tự nhập.
+- Mới kiểm với một doanh nghiệp, một tài khoản `-QL`, một tháng có 2 hồ sơ (chưa gặp kết quả nhiều trang trên cổng thật; phân trang kiểm bằng fixture theo đúng mã nguồn trang). Chưa kiểm: tài khoản có nhiều MST, đại lý thuế ("Khai thay theo hợp đồng DLT"), hồ sơ loại Thuế điện tử, hồ sơ bị từ chối.
+- CAPTCHA ảnh không dùng OCR (Tesseract đang cấu hình cho chữ in hoa của HĐĐT). Người dùng tự nhập cả mã đăng nhập và mã tra cứu.
 - Trạng thái lưu đúng chữ của cổng tại thời điểm tra cứu (`CheckedAtUtc`). Lỗi tra cứu không ghi đè và không bị hiểu là "chưa nộp".
 
-Code: `src/VnEinvoice.Infrastructure/{GdtEtaxPortal,EtaxHtml,TaxReturnFiles}.cs`. Test offline: `GdtEtaxPortalTests`, `EtaxHtmlTests`, `TaxReturnTextTests`.
+Code: `src/VnEinvoice.Infrastructure/{GdtEtaxPortal,DvcHtml,TaxReturnFiles}.cs`. Test offline: `GdtEtaxPortalTests`, `DvcHtmlTests`, `TaxReturnTextTests`.
 
 ## Kiểm chứng trực tiếp link xem hóa đơn — 10/10/2026
 

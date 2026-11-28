@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 — 28/11/2026 — Tờ khai thuế qua "Tra cứu hồ sơ đã nộp" của dịch vụ công
+
+- Trang **Tờ khai thuế** lấy danh sách từ mục **Tra cứu hồ sơ đã nộp trên DVC** của dichvucong.gdt.gov.vn, không còn chuyển sang thuedientu.gdt.gov.vn. Danh sách gồm mọi hồ sơ đã nộp trên dịch vụ công (tờ khai, văn bản đề nghị gia hạn…), có mã hồ sơ, tờ khai, kỳ, lần nộp, ngày nộp và trạng thái của cổng.
+- Bộ lọc ngày nộp mặc định là tháng đầu của quý hiện tại. Chọn ngày bắt đầu thì ngày kết thúc tự về cuối tháng đó; mỗi lần tra cứu tối đa 30 ngày như cổng.
+- Cổng đòi mã xác nhận ở mỗi lần tra cứu: ảnh mã và ô nhập nằm ngay cạnh nút **Tra cứu hồ sơ**, tự đổi mã mới sau mỗi lần tra (nút ↻ để lấy mã khác).
+- **Tải tờ khai + thông báo** tải hồ sơ (giải nén tờ khai XML từ tệp zip của cổng) và các thông báo của cơ quan Thuế, kiểm tra MST trong XML, không ghi đè tệp đã có. Cổng chỉ cho tải hồ sơ thuộc lượt tra cứu gần nhất: tra cứu tháng nào thì tải ngay tháng đó.
+- Danh sách tra cứu từ bản cũ (qua Thuế điện tử) vẫn hiển thị với nguồn "Thuế điện tử (bản cũ)".
+
 ## 0.6.3 — 28/11/2026 — Mở đúng cổng dịch vụ công
 
 - Nút **Mở Thuế điện tử** ở trang Tờ khai thuế đổi thành **Mở dichvucong** và mở trang đăng nhập dichvucong.gdt.gov.vn thay cho thuedientu.gdt.gov.vn. Đăng nhập trong phần mềm vẫn qua dichvucong như trước.

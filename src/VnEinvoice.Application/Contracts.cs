@@ -43,7 +43,10 @@ public sealed record AccountImportRow(int Row, string TaxCode, string Name, stri
 public sealed class FilingRecord
 {
     public const string OfflineSource = "Offline";
+    /// <summary>Tra cứu cũ qua Thuế điện tử (đến 0.6.x); chỉ còn để hiển thị dữ liệu đã lưu.</summary>
     public const string EtaxSource = "eTax";
+    /// <summary>Tra cứu hồ sơ đã nộp trên dichvucong.gdt.gov.vn.</summary>
+    public const string DvcSource = "DVC";
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public Guid AccountId { get; set; }
     public string Code { get; set; } = "";
@@ -51,7 +54,7 @@ public sealed class FilingRecord
     /// <summary>Offline: trạng thái người dùng tự ghi. eTax: nguyên văn trạng thái trên cổng lúc <see cref="CheckedAtUtc"/>.</summary>
     public string Status { get; set; } = "Chưa xác minh";
     public string Path { get; set; } = "";
-    /// <summary>Khóa duy nhất trong doanh nghiệp: SHA-256 file (offline) hoặc "ETAX-" + mã giao dịch (tải từ cổng).</summary>
+    /// <summary>Khóa duy nhất trong doanh nghiệp: SHA-256 file (offline), "DVC-" + mã hồ sơ (dịch vụ công) hoặc "ETAX-" + mã giao dịch (bản cũ).</summary>
     public string Hash { get; set; } = "";
     public string Source { get; set; } = OfflineSource;
     public string TransactionId { get; set; } = "";
@@ -65,7 +68,9 @@ public sealed class FilingRecord
     public bool PortalHasFile { get; set; }
     public DateTime? CheckedAtUtc { get; set; }
     public List<FilingDocument> Documents { get; set; } = [];
-    public static string EtaxKey(string transactionId) => "ETAX-" + transactionId;
+    public static string DvcKey(string dossierId) => "DVC-" + dossierId;
+    /// <summary>Thông tin và trạng thái lấy từ cổng, không do người dùng nhập.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool FromPortal => Source is EtaxSource or DvcSource;
 }
 public sealed class MisaMapping
 {

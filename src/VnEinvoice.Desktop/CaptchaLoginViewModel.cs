@@ -88,7 +88,7 @@ public partial class CaptchaLoginViewModel(ICompanyLoginPortal portal, AccountPr
     });
     /// <summary>Tên đăng nhập mặc định khi để trống: HĐĐT dùng MST; Thuế điện tử dùng tài khoản quản trị "MST-QL" như cổng cấp.</summary>
     public static string DefaultLoginName(AccountProfile account, TaxPortalKind portal) => portal == TaxPortalKind.ETax ? account.TaxCode + "-QL" : account.TaxCode;
-    private static System.Windows.Media.Imaging.BitmapImage DecodePng(byte[] png)
+    internal static System.Windows.Media.Imaging.BitmapImage DecodePng(byte[] png)
     {
         if (png.Length > 512 * 1024) throw new InvalidDataException("Ảnh CAPTCHA không hợp lệ.");
         var image = new System.Windows.Media.Imaging.BitmapImage();

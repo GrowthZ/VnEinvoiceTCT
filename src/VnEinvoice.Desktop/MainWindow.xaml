@@ -68,14 +68,15 @@
      <Border DockPanel.Dock="Top" Style="{StaticResource Toolbar}"><WrapPanel>
       <TextBlock Text="Doanh nghiệp:" Margin="0,0,8,8"/>
       <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" DisplayMemberPath="BusinessName" Width="360" Margin="0,0,8,8" AutomationProperties.Name="Doanh nghiệp tra cứu tờ khai"/>
-      <Button Content="Đăng nhập Thuế điện tử" Command="{Binding EtaxLoginCommand}" Style="{StaticResource ToolButton}" ToolTip="Đăng nhập dichvucong.gdt.gov.vn bằng tài khoản Thuế điện tử đã lưu (Doanh nghiệp → Sửa); chỉ cần nhập CAPTCHA"/>
+      <Button Content="Đăng nhập dịch vụ công" Command="{Binding EtaxLoginCommand}" Style="{StaticResource ToolButton}" ToolTip="Đăng nhập dichvucong.gdt.gov.vn bằng tài khoản Thuế điện tử đã lưu (Doanh nghiệp → Sửa); chỉ cần nhập CAPTCHA"/>
       <TextBlock Text="{Binding EtaxSessionText}" FontWeight="SemiBold" Margin="4,0,0,8"/>
      </WrapPanel></Border>
      <Border DockPanel.Dock="Top" Style="{StaticResource Toolbar}"><WrapPanel>
-      <StackPanel Orientation="Horizontal"><TextBlock Text="Ngày nộp từ" Margin="0,0,6,8"/><DatePicker SelectedDate="{Binding TaxFromDate}" Margin="0,0,12,8" AutomationProperties.Name="Ngày nộp từ"/></StackPanel>
+      <StackPanel Orientation="Horizontal"><TextBlock Text="Ngày nộp từ" Margin="0,0,6,8"/><DatePicker SelectedDate="{Binding TaxFromDate}" Margin="0,0,12,8" AutomationProperties.Name="Ngày nộp từ" ToolTip="Chọn ngày bắt đầu: ngày kết thúc tự về cuối tháng. Cổng cho tra tối đa 30 ngày mỗi lượt"/></StackPanel>
       <StackPanel Orientation="Horizontal"><TextBlock Text="đến" Margin="0,0,6,8"/><DatePicker SelectedDate="{Binding TaxToDate}" Margin="0,0,12,8" AutomationProperties.Name="Ngày nộp đến"/></StackPanel>
-      <Button Content="Tra cứu tờ khai" Command="{Binding SearchTaxReturnsCommand}" Style="{StaticResource ToolButton}" ToolTip="Lấy danh sách tờ khai đã nộp trên Thuế điện tử (Tra cứu tờ khai) và lưu vào máy; khoảng dài hơn 1 năm được chia nhiều lượt"/>
-      <Button Content="Tải XML + thông báo" Command="{Binding DownloadTaxReturnsCommand}" Style="{StaticResource ToolButton}" ToolTip="Tải tệp tờ khai, phụ lục và thông báo của cơ quan thuế cho tờ khai đã tích; chưa tích: toàn bộ tờ khai từ cổng. Tệp đã có thì bỏ qua"/>
+      <StackPanel Orientation="Horizontal" Margin="0,0,12,8"><TextBlock Text="Mã xác nhận" VerticalAlignment="Center" Margin="0,0,6,0"/><Border Background="White" BorderBrush="#CCD8E2" BorderThickness="1" Padding="2" Margin="0,0,6,0"><Image Source="{Binding TaxCaptchaImage}" Width="120" Height="32" Stretch="Uniform" AutomationProperties.Name="Ảnh mã xác nhận tra cứu"/></Border><TextBox Text="{Binding TaxCaptchaAnswer, UpdateSourceTrigger=PropertyChanged}" Width="90" MaxLength="16" VerticalContentAlignment="Center" AutomationProperties.Name="Mã xác nhận tra cứu"/><Button Content="↻" Command="{Binding RefreshTaxCaptchaCommand}" Style="{StaticResource ToolButton}" Background="#66788A" Margin="6,0,0,0" ToolTip="Lấy mã xác nhận mới" AutomationProperties.Name="Lấy mã xác nhận mới"/></StackPanel>
+      <Button Content="Tra cứu hồ sơ" Command="{Binding SearchTaxReturnsCommand}" Style="{StaticResource ToolButton}" ToolTip="Tra cứu hồ sơ đã nộp trên dichvucong.gdt.gov.vn theo ngày nộp (cần mã xác nhận) và lưu danh sách vào máy"/>
+      <Button Content="Tải tờ khai + thông báo" Command="{Binding DownloadTaxReturnsCommand}" Style="{StaticResource ToolButton}" ToolTip="Tải hồ sơ (tờ khai XML) và thông báo của cơ quan thuế cho hồ sơ đã tích; chưa tích: toàn bộ hồ sơ từ dịch vụ công. Chỉ tải được hồ sơ thuộc lượt tra cứu gần nhất. Tệp đã có thì bỏ qua"/>
       <Button Content="Xuất Excel" Command="{Binding ExportTaxReturnsCommand}" Style="{StaticResource ToolButton}"/>
       <Button Content="Mở thư mục" Command="{Binding OpenFilingFolderCommand}" Style="{StaticResource ToolButton}"/>
       <Button Content="Mở tệp" Command="{Binding OpenFilingCommand}" Style="{StaticResource ToolButton}"/>
@@ -105,7 +106,7 @@
        <DataGridTextColumn Header="Tệp" Binding="{Binding FileMark}" Width="70" ElementStyle="{StaticResource TextCell}"/>
        <DataGridTextColumn Header="Thông báo" Binding="{Binding DocumentsText}" Width="95"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource TextCell}"><Setter Property="ToolTip" Value="{Binding NoticeTitles}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
        <DataGridTextColumn Header="Kết quả tải" Binding="{Binding Note}" Width="200"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource TextCell}"><Setter Property="ToolTip" Value="{Binding Note}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-       <DataGridTextColumn Header="Mã giao dịch" Binding="{Binding Record.TransactionId}" Width="140" ElementStyle="{StaticResource TextCell}"/>
+       <DataGridTextColumn Header="Mã hồ sơ" Binding="{Binding Record.TransactionId}" Width="190" ElementStyle="{StaticResource TextCell}"/>
        <DataGridTextColumn Header="Tên tờ khai" Binding="{Binding Record.FormName}" Width="300"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource TextCell}"><Setter Property="ToolTip" Value="{Binding Record.FormName}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
        <DataGridTextColumn Header="Nơi nộp" Binding="{Binding Record.TaxOffice}" Width="180" ElementStyle="{StaticResource TextCell}"/>
        <DataGridTextColumn Header="Nguồn" Binding="{Binding SourceText}" Width="150" ElementStyle="{StaticResource TextCell}"/>

@@ -23,8 +23,8 @@
 | --- | --- | --- | --- |
 | INV-05 | 2 | Tải PDF NCC | Đã làm 28/11/2026: WebView2 tra cứu có người dùng hỗ trợ (M-Invoice, Viettel, VNPT, MISA) + gắn PDF tay. Còn: thêm NCC theo thống kê, nhập từ email |
 | INV-06 | 2 | Cảnh báo MST/địa chỉ | Có dữ liệu chính thức + timestamp, tránh kết luận tuyệt đối |
-| TAX-01 | 3 | Danh sách hồ sơ đã nộp | Đã làm 28/11/2026: dichvucong → SSO eTax "Tra cứu tờ khai" (GdtEtaxPortal) |
-| TAX-02 | 3 | Batch XML/PDF tờ khai | Đã làm 28/11/2026: XML tờ khai + phụ lục + thông báo, lưu theo năm/mã giao dịch, bỏ qua tệp đã có |
+| TAX-01 | 3 | Danh sách hồ sơ đã nộp | Đã làm 28/11/2026: dichvucong "Tra cứu hồ sơ đã nộp trên DVC" (GdtEtaxPortal, từ 0.7.0; trước đó SSO eTax) |
+| TAX-02 | 3 | Batch XML/PDF tờ khai | Đã làm 28/11/2026: XML tờ khai (giải nén zip hồ sơ) + thông báo, lưu theo năm/mã hồ sơ, bỏ qua tệp đã có |
 | TAX-03 | 3 | Excel trạng thái tờ khai | Đã làm 28/11/2026: trạng thái nguyên văn cổng + thời điểm tra cứu; lỗi không ghi đè |
 | RPT-04 | 4 | Phụ lục giảm VAT | Rules engine theo hiệu lực thời gian và danh mục ngoại lệ |
 | INT-01 | 5 | Mapping MISA SME | Template thực tế, mapping tài khoản/đối tượng, dry-run |

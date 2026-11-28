@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Net.Http;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using VnEinvoice.Application;
@@ -10,14 +11,19 @@ using VnEinvoice.Infrastructure;
 
 namespace VnEinvoice.Desktop;
 
-/// <summary>Một tờ khai trên trang Tờ khai thuế: nhập offline hoặc tra cứu từ Thuế điện tử.</summary>
+/// <summary>Một tờ khai trên trang Tờ khai thuế: nhập offline hoặc tra cứu hồ sơ đã nộp trên dịch vụ công.</summary>
 public partial class FilingRow(FilingRecord record) : ObservableObject
 {
     public FilingRecord Record { get; } = record;
     [ObservableProperty] private bool isSelected;
     [ObservableProperty] private string note = "";
-    public bool FromPortal => Record.Source == FilingRecord.EtaxSource;
-    public string SourceText => FromPortal ? $"Cổng eTax {Record.CheckedAtUtc?.ToLocalTime():dd/MM/yyyy HH:mm}" : "Người dùng nhập";
+    public bool FromPortal => Record.FromPortal;
+    public string SourceText => Record.Source switch
+    {
+        FilingRecord.DvcSource => $"Dịch vụ công {Record.CheckedAtUtc?.ToLocalTime():dd/MM/yyyy HH:mm}",
+        FilingRecord.EtaxSource => $"Thuế điện tử (bản cũ) {Record.CheckedAtUtc?.ToLocalTime():dd/MM/yyyy HH:mm}",
+        _ => "Người dùng nhập"
+    };
     public string FileMark => File.Exists(Record.Path) ? "✓" : FromPortal && !Record.PortalHasFile ? "Cổng không có" : "";
     public string DocumentsText
     {
@@ -29,7 +35,8 @@ public partial class FilingRow(FilingRecord record) : ObservableObject
             return attachments == 0 ? text : (text.Length > 0 ? text + " • " : "") + $"{attachments} PL";
         }
     }
-    public string NoticeTitles => string.Join("\n", Record.Documents.Where(d => d.Kind == FilingDocument.Notice).Select(d => $"{d.Number} — {d.Title} ({d.Date:dd/MM/yyyy HH:mm})"));
+    public string NoticeTitles => string.Join("\n", Record.Documents.Where(d => d.Kind == FilingDocument.Notice)
+        .Select(d => (d.Number.Length > 0 ? d.Number + " — " : "") + $"{d.Title} ({d.Date:dd/MM/yyyy HH:mm})"));
     public void Refresh() => OnPropertyChanged(string.Empty);
 }
 
@@ -44,10 +51,14 @@ public partial class MainViewModel
     [ObservableProperty] private string filingStatus = "Chưa xác minh";
     [ObservableProperty] private bool filingSelectAll;
     [ObservableProperty] private string filingSummary = "";
-    // Tra cứu theo ngày nộp. Mặc định từ đầu năm trước: gồm cả quyết toán năm nộp quý I.
-    [ObservableProperty] private DateTime taxFromDate = new(DateTime.Today.Year - 1, 1, 1);
-    [ObservableProperty] private DateTime taxToDate = DateTime.Today;
-    public string EtaxSessionText => SelectedAccount is { } a && etaxSessions.Get(a.Id) != null ? "● Đã đăng nhập Thuế điện tử" : "○ Chưa đăng nhập Thuế điện tử";
+    // Tra cứu theo ngày nộp, tối đa 30 ngày mỗi lượt như cổng. Mặc định tháng đầu quý hiện tại; chọn "từ ngày" thì "đến ngày" về cuối tháng đó.
+    [ObservableProperty] private DateTime taxFromDate = TaxReturnText.DefaultSearchMonth(DateOnly.FromDateTime(DateTime.Today)).From.ToDateTime(TimeOnly.MinValue);
+    [ObservableProperty] private DateTime taxToDate = TaxReturnText.DefaultSearchMonth(DateOnly.FromDateTime(DateTime.Today)).To.ToDateTime(TimeOnly.MinValue);
+    // Ô "Mã xác nhận" của trang Tra cứu hồ sơ: cổng đòi mã mới ở mỗi lượt tìm kiếm.
+    [ObservableProperty] private ImageSource? taxCaptchaImage;
+    [ObservableProperty] private string taxCaptchaAnswer = "";
+    public string EtaxSessionText => SelectedAccount is { } a && etaxSessions.Get(a.Id) != null ? "● Đã đăng nhập dịch vụ công" : "○ Chưa đăng nhập dịch vụ công";
+    partial void OnTaxFromDateChanged(DateTime value) => TaxToDate = TaxReturnText.MonthEnd(DateOnly.FromDateTime(value)).ToDateTime(TimeOnly.MinValue);
     partial void OnFilingSelectAllChanged(bool value) { foreach (var row in Filings) row.IsSelected = value; }
     partial void OnSelectedFilingChanged(FilingRow? value)
     {
@@ -57,96 +68,113 @@ public partial class MainViewModel
     {
         Filings.Clear(); FilingSelectAll = false;
         foreach (var record in records.OrderByDescending(f => f.SubmittedAt ?? DateTime.MinValue)) Filings.Add(new(record));
-        FilingSummary = $"{Filings.Count} tờ khai • {Filings.Count(r => r.FromPortal)} từ cổng • {Filings.Count(r => File.Exists(r.Record.Path))} đã có tệp";
+        UpdateFilingSummary();
     }
+    private void UpdateFilingSummary() =>
+        FilingSummary = $"{Filings.Count} tờ khai • {Filings.Count(r => r.FromPortal)} từ cổng • {Filings.Count(r => File.Exists(r.Record.Path))} đã có tệp";
 
-    [RelayCommand] private Task EtaxLoginAsync() => Run(ct => { LoginEtax(RequireAccount()); return Task.CompletedTask; });
-    /// <summary>Hộp thoại CAPTCHA đăng nhập Thuế điện tử bằng tài khoản/mật khẩu đã lưu. Trả về false nếu người dùng hủy.</summary>
-    private bool LoginEtax(AccountProfile account)
+    [RelayCommand] private Task EtaxLoginAsync() => Run(async ct => { if (LoginEtax(RequireAccount()) is { } portal) await LoadTaxCaptchaAsync(portal, ct); });
+    /// <summary>Hộp thoại CAPTCHA đăng nhập dịch vụ công bằng tài khoản/mật khẩu Thuế điện tử đã lưu. null nếu người dùng hủy.</summary>
+    private GdtEtaxPortal? LoginEtax(AccountProfile account)
     {
         if (string.IsNullOrEmpty(account.Credentials.FirstOrDefault(c => c.Portal == TaxPortalKind.ETax)?.EncryptedPassword))
-            throw new InvalidDataException($"{account.BusinessName} chưa lưu mật khẩu Thuế điện tử. Vào Doanh nghiệp → Sửa, nhập tài khoản (thường là MST-QL) và mật khẩu Thuế điện tử.");
+            throw new InvalidDataException($"{account.BusinessName} chưa lưu mật khẩu Thuế điện tử. Vào Doanh nghiệp → Sửa, nhập tài khoản (thường là MST-QL) và mật khẩu Thuế điện tử (dùng để đăng nhập dichvucong.gdt.gov.vn).");
+        etaxSessions.Remove(account.Id); TaxCaptchaImage = null; TaxCaptchaAnswer = "";
         using var login = new CaptchaLoginViewModel(new GdtEtaxLoginPortal(etaxSessions), account, credentialPortal: TaxPortalKind.ETax);
         var ok = new CaptchaDialog(login) { Owner = System.Windows.Application.Current.MainWindow }.ShowDialog() == true;
         OnPropertyChanged(nameof(EtaxSessionText));
-        Message = ok ? $"Đã đăng nhập Thuế điện tử: {account.BusinessName}." : "Chưa đăng nhập Thuế điện tử.";
-        return ok;
+        Message = ok ? $"Đã đăng nhập dịch vụ công: {account.BusinessName}." : "Chưa đăng nhập dịch vụ công.";
+        return ok ? etaxSessions.Get(account.Id) : null;
     }
-    private GdtEtaxPortal? EtaxSession(AccountProfile account) => etaxSessions.Get(account.Id) ?? (LoginEtax(account) ? etaxSessions.Get(account.Id) : null);
+    private GdtEtaxPortal? EtaxSession(AccountProfile account) => etaxSessions.Get(account.Id) ?? LoginEtax(account);
+
+    [RelayCommand] private Task RefreshTaxCaptchaAsync() => Run(async ct =>
+    {
+        var account = RequireAccount();
+        if (EtaxSession(account) is { } portal) await LoadTaxCaptchaAsync(portal, ct);
+    });
+    private async Task LoadTaxCaptchaAsync(GdtEtaxPortal portal, CancellationToken ct)
+    {
+        TaxCaptchaImage = null; TaxCaptchaAnswer = "";
+        TaxCaptchaImage = CaptchaLoginViewModel.DecodePng(await portal.GetSearchCaptchaAsync(ct));
+    }
 
     /// <summary>
-    /// Tra cứu tờ khai đã nộp theo ngày nộp và lưu danh sách vào máy (cập nhật trạng thái theo cổng, giữ tệp đã tải).
-    /// Không suy ra "chưa nộp" khi tra cứu lỗi: lỗi thì không ghi gì.
+    /// "Tra cứu hồ sơ đã nộp trên DVC" theo ngày nộp với mã xác nhận người dùng nhập, đọc đủ mọi trang rồi lưu danh sách vào máy
+    /// (cập nhật trạng thái theo cổng, giữ tệp đã tải). Tra cứu lỗi thì không ghi gì: không suy ra "chưa nộp".
     /// </summary>
     [RelayCommand] private Task SearchTaxReturnsAsync() => Run(async ct =>
     {
         var account = RequireAccount();
-        // Cổng không cho "đến ngày" sau hôm nay.
-        var from = DateOnly.FromDateTime(TaxFromDate); var today = DateOnly.FromDateTime(DateTime.Today);
-        var to = DateOnly.FromDateTime(TaxToDate); if (to > today) to = today;
-        if (from > to) throw new InvalidDataException("Ngày nộp từ phải trước ngày đến (và không sau hôm nay).");
-        List<TaxReturnListItem>? items = null;
-        for (var attempt = 0; items == null; attempt++)
+        var from = DateOnly.FromDateTime(TaxFromDate); var to = DateOnly.FromDateTime(TaxToDate);
+        if (from > to) throw new InvalidDataException("Ngày nộp từ phải trước hoặc bằng ngày đến.");
+        if (to.DayNumber - from.DayNumber > TaxReturnText.MaxSearchDays) throw new InvalidDataException($"Cổng chỉ cho tra cứu tối đa {TaxReturnText.MaxSearchDays} ngày mỗi lượt. Chọn trong một tháng (chọn \"từ ngày\" thì \"đến ngày\" tự về cuối tháng).");
+        if (EtaxSession(account) is not { } portal) return;
+        var captcha = TaxCaptchaAnswer.Trim();
+        if (TaxCaptchaImage == null || captcha.Length == 0)
         {
-            if (EtaxSession(account) is not { } portal) return;
-            try { items = await SearchAllTaxReturnsAsync(portal, from, to, ct); }
-            catch (AuthenticationRequiredException) when (attempt == 0) { etaxSessions.Remove(account.Id); }
+            if (TaxCaptchaImage == null) await LoadTaxCaptchaAsync(portal, ct);
+            Message = "Nhập mã xác nhận trong ảnh (cạnh nút Tra cứu) rồi bấm Tra cứu hồ sơ.";
+            return;
+        }
+        List<TaxReturnListItem> items;
+        try { items = await SearchAllTaxReturnsAsync(portal, from, to, captcha, ct); }
+        catch (AuthenticationRequiredException)
+        {
+            etaxSessions.Remove(account.Id); OnPropertyChanged(nameof(EtaxSessionText)); TaxCaptchaImage = null; TaxCaptchaAnswer = "";
+            throw new AuthenticationRequiredException("Phiên dịch vụ công đã hết hạn. Bấm Đăng nhập dịch vụ công, nhập mã xác nhận rồi tra cứu lại.");
+        }
+        finally
+        {
+            // Như trên web: sau mỗi lượt tìm kiếm (đúng hay sai mã) cổng làm mới ảnh mã xác nhận.
+            if (etaxSessions.Get(account.Id) != null) { try { await LoadTaxCaptchaAsync(portal, CancellationToken.None); } catch (Exception ex) when (ex is InvalidDataException or HttpRequestException or AuthenticationRequiredException) { ErrorLog.Write(ex); } }
         }
         var existing = (await db.FilingsAsync(account.Id, ct)).ToDictionary(f => f.Hash);
         var checkedAt = DateTime.UtcNow; var added = 0;
         foreach (var item in items)
         {
-            var key = FilingRecord.EtaxKey(item.TransactionId);
+            var key = FilingRecord.DvcKey(item.TransactionId);
             if (!existing.TryGetValue(key, out var filing)) { filing = new() { AccountId = account.Id, Hash = key }; added++; }
             ApplyPortalItem(filing, item, checkedAt);
             await db.SaveFilingAsync(filing, ct);
         }
         ShowFilings(await db.FilingsAsync(account.Id, ct));
-        OnPropertyChanged(nameof(EtaxSessionText)); ProgressValue = 100;
-        Message = $"Đã tra cứu {items.Count} tờ khai nộp từ {from:dd/MM/yyyy} đến {to:dd/MM/yyyy} • {added} tờ khai mới. Tích tờ khai rồi bấm \"Tải XML + thông báo\" để lưu tệp.";
+        ProgressValue = 100;
+        Message = $"Đã tra cứu {items.Count} hồ sơ nộp từ {from:dd/MM/yyyy} đến {to:dd/MM/yyyy} • {added} hồ sơ mới. Tích hồ sơ rồi bấm \"Tải tờ khai + thông báo\" để lưu tệp.";
     });
-    private async Task<List<TaxReturnListItem>> SearchAllTaxReturnsAsync(GdtEtaxPortal portal, DateOnly from, DateOnly to, CancellationToken ct)
+    private async Task<List<TaxReturnListItem>> SearchAllTaxReturnsAsync(GdtEtaxPortal portal, DateOnly from, DateOnly to, string captcha, CancellationToken ct)
     {
-        var all = new List<TaxReturnListItem>();
-        foreach (var (start, end) in TaxReturnText.SearchWindows(from, to))
+        Message = $"Đang tra cứu hồ sơ nộp từ {from:dd/MM/yyyy} đến {to:dd/MM/yyyy}…";
+        var first = await portal.SearchAsync(from, to, captcha, ct);
+        var rows = first.Items.ToList();
+        for (var page = 2; page <= first.TotalPages; page++)
         {
-            Message = $"Đang tra cứu tờ khai nộp từ {start:dd/MM/yyyy} đến {end:dd/MM/yyyy}…";
-            var first = await portal.SearchAsync(start, end, 1, ct);
-            var rows = first.Items.ToList();
-            for (var page = 2; page <= first.TotalPages; page++)
-            {
-                Message = $"Đang tra cứu tờ khai nộp từ {start:dd/MM/yyyy} đến {end:dd/MM/yyyy} • trang {page}/{first.TotalPages}…";
-                rows.AddRange((await portal.SearchAsync(start, end, page, ct)).Items);
-            }
-            if (rows.Count != first.TotalRecords)
-                throw new InvalidDataException($"Cổng báo {first.TotalRecords} tờ khai nhưng chỉ đọc được {rows.Count} ({start:dd/MM/yyyy}–{end:dd/MM/yyyy}). Chưa lưu kết quả; vui lòng tra cứu lại.");
-            all.AddRange(rows);
+            Message = $"Đang tra cứu hồ sơ nộp từ {from:dd/MM/yyyy} đến {to:dd/MM/yyyy} • trang {page}/{first.TotalPages}…";
+            rows.AddRange((await portal.SearchPageAsync(from, to, page, ct)).Items);
         }
-        return all.DistinctBy(i => i.TransactionId).ToList();
+        if (rows.Count != first.TotalRecords)
+            throw new InvalidDataException($"Cổng báo {first.TotalRecords} hồ sơ nhưng chỉ đọc được {rows.Count}. Chưa lưu kết quả; vui lòng tra cứu lại.");
+        return rows.DistinctBy(i => i.TransactionId).ToList();
     }
     private static void ApplyPortalItem(FilingRecord filing, TaxReturnListItem item, DateTime checkedAtUtc)
     {
-        filing.Source = FilingRecord.EtaxSource; filing.TransactionId = item.TransactionId; filing.FormName = item.FormName; filing.Code = item.FormCode;
+        filing.Source = FilingRecord.DvcSource; filing.TransactionId = item.TransactionId; filing.Code = item.FormCode;
+        filing.FormName = item.FormName.Length > 0 ? item.FormName : item.Procedure;
         filing.Period = item.Period; filing.FilingKind = item.FilingKind; filing.SubmissionCount = item.SubmissionCount; filing.SupplementNumber = item.SupplementNumber;
-        filing.SubmittedAt = item.SubmittedAt; filing.TaxOffice = item.TaxOffice; filing.Status = item.PortalStatus; filing.PortalHasFile = item.HasFile; filing.CheckedAtUtc = checkedAtUtc;
-        foreach (var attachment in item.Attachments)
-        {
-            var doc = filing.Documents.FirstOrDefault(d => d.Kind == FilingDocument.Attachment && d.Id == attachment.Id);
-            if (doc == null) filing.Documents.Add(doc = new() { Kind = FilingDocument.Attachment, Id = attachment.Id });
-            doc.Title = attachment.Name; doc.Date = attachment.SubmittedAt;
-        }
+        filing.SubmittedAt = item.SubmittedAt; filing.TaxOffice = item.TaxOffice; filing.Status = item.PortalStatus; filing.PortalHasFile = true; filing.CheckedAtUtc = checkedAtUtc;
     }
 
-    /// <summary>Tải tệp tờ khai, phụ lục và thông báo của các tờ khai đã tích (chưa tích: toàn bộ tờ khai từ cổng). Tệp đã có thì bỏ qua.</summary>
+    /// <summary>Tải hồ sơ (tờ khai XML) và thông báo của các hồ sơ đã tích (chưa tích: toàn bộ hồ sơ từ dịch vụ công). Tệp đã có thì bỏ qua.</summary>
     [RelayCommand] private Task DownloadTaxReturnsAsync() => Run(async ct =>
     {
         var account = RequireAccount();
-        var rows = Filings.Where(r => r.IsSelected && r.FromPortal).ToList();
+        var rows = Filings.Where(r => r.IsSelected && r.Record.Source == FilingRecord.DvcSource).ToList();
         if (rows.Count == 0)
         {
-            rows = Filings.Where(r => r.FromPortal).ToList();
-            if (rows.Count == 0) throw new InvalidDataException("Chưa có tờ khai từ cổng. Bấm \"Tra cứu tờ khai\" trước.");
-            if (!Confirm($"Chưa tích tờ khai nào. Tải XML + thông báo cho toàn bộ {rows.Count} tờ khai từ cổng?")) return;
+            if (Filings.Any(r => r.IsSelected && r.FromPortal)) throw new InvalidDataException("Các dòng đã tích là bản tra cứu cũ qua Thuế điện tử. Tra cứu lại trên dịch vụ công rồi tải.");
+            rows = Filings.Where(r => r.Record.Source == FilingRecord.DvcSource).ToList();
+            if (rows.Count == 0) throw new InvalidDataException("Chưa có hồ sơ từ dịch vụ công. Bấm \"Tra cứu hồ sơ\" trước.");
+            if (!Confirm($"Chưa tích hồ sơ nào. Tải tờ khai + thông báo cho toàn bộ {rows.Count} hồ sơ từ dịch vụ công?")) return;
         }
         if (EtaxSession(account) is not { } portal) return;
         var progress = Progress(); int ok = 0, failed = 0;
@@ -154,29 +182,25 @@ public partial class MainViewModel
         {
             ct.ThrowIfCancellationRequested();
             var row = rows[i];
-            progress.Report(new($"Tải tờ khai {row.Record.Code} kỳ {row.Record.Period} ({i + 1}/{rows.Count}) • thành công {ok}, lỗi {failed}", i, rows.Count));
-            for (var attempt = 0; ; attempt++)
+            progress.Report(new($"Tải hồ sơ {row.Record.TransactionId} ({row.Record.Code} kỳ {row.Record.Period}) ({i + 1}/{rows.Count}) • thành công {ok}, lỗi {failed}", i, rows.Count));
+            try { row.Note = await DownloadFilingAsync(portal, account, row.Record, ct); ok++; }
+            catch (AuthenticationRequiredException)
             {
-                try { row.Note = await DownloadFilingAsync(portal, account, row.Record, ct); ok++; break; }
-                catch (AuthenticationRequiredException) when (attempt == 0)
-                {
-                    etaxSessions.Remove(account.Id);
-                    if (EtaxSession(account) is not { } renewed) { row.Note = "Lỗi: chưa đăng nhập lại Thuế điện tử"; Message = $"Đã dừng: chưa đăng nhập lại Thuế điện tử • đã tải {ok}/{rows.Count} tờ khai."; return; }
-                    portal = renewed;
-                }
-                catch (Exception ex) when (ex is InvalidDataException or HttpRequestException or IOException || ex is OperationCanceledException && !ct.IsCancellationRequested)
-                {
-                    ErrorLog.Write(ex); failed++;
-                    row.Note = "Lỗi: " + (ex is InvalidDataException ? ex.Message : "mất kết nối cổng hoặc không ghi được tệp");
-                    break;
-                }
-                finally { row.Refresh(); }
+                etaxSessions.Remove(account.Id); OnPropertyChanged(nameof(EtaxSessionText)); TaxCaptchaImage = null; TaxCaptchaAnswer = "";
+                row.Note = "Lỗi: phiên dịch vụ công hết hạn";
+                Message = $"Đã dừng: phiên dịch vụ công hết hạn • đã tải {ok}/{rows.Count} hồ sơ. Đăng nhập, tra cứu lại tháng cần tải rồi bấm tải tiếp (tệp đã có được bỏ qua).";
+                return;
             }
-            await db.SaveFilingAsync(row.Record, CancellationToken.None);
+            catch (Exception ex) when (ex is InvalidDataException or HttpRequestException or IOException || ex is OperationCanceledException && !ct.IsCancellationRequested)
+            {
+                ErrorLog.Write(ex); failed++;
+                row.Note = "Lỗi: " + (ex is InvalidDataException ? ex.Message : "mất kết nối cổng hoặc không ghi được tệp");
+            }
+            finally { row.Refresh(); await db.SaveFilingAsync(row.Record, CancellationToken.None); }
         }
         progress.Report(new("", rows.Count, rows.Count));
-        FilingSummary = $"{Filings.Count} tờ khai • {Filings.Count(r => r.FromPortal)} từ cổng • {Filings.Count(r => File.Exists(r.Record.Path))} đã có tệp";
-        Message = $"Đã tải {ok}/{rows.Count} tờ khai • lỗi {failed}. Tệp lưu tại {Path.Combine(settings.InvoiceRoot, account.TaxCode, "ToKhai")}. Xem cột Kết quả tải.";
+        UpdateFilingSummary();
+        Message = $"Đã tải {ok}/{rows.Count} hồ sơ • lỗi {failed}. Tệp lưu tại {Path.Combine(settings.InvoiceRoot, account.TaxCode, "ToKhai")}. Xem cột Kết quả tải.";
     });
     private async Task<string> DownloadFilingAsync(GdtEtaxPortal portal, AccountProfile account, FilingRecord filing, CancellationToken ct)
     {
@@ -184,24 +208,18 @@ public partial class MainViewModel
         var notes = new List<string>();
         if (!File.Exists(filing.Path))
         {
-            if (!filing.PortalHasFile) notes.Add("cổng không cung cấp tệp tờ khai này");
-            else if (await portal.DownloadReturnAsync(filing.TransactionId, ct) is { } file) filing.Path = await TaxReturnFiles.StoreAsync(folder, "ToKhai", filing.TransactionId, file, account.TaxCode, ct);
-            else notes.Add("cổng báo không tìm thấy tệp tờ khai");
-        }
-        foreach (var attachment in filing.Documents.Where(d => d.Kind == FilingDocument.Attachment && !File.Exists(d.Path)))
-        {
-            if (await portal.DownloadAttachmentAsync(filing.TransactionId, attachment.Id, ct) is { } file) attachment.Path = await TaxReturnFiles.StoreAsync(folder, "PhuLuc", attachment.Id, file, account.TaxCode, ct);
-            else notes.Add("thiếu phụ lục " + attachment.Title);
+            if (await portal.DownloadDossierAsync(filing.TransactionId, ct) is { } file) filing.Path = await TaxReturnFiles.StoreDossierAsync(folder, filing.TransactionId, file, account.TaxCode, ct);
+            else notes.Add("cổng không trả nội dung tệp hồ sơ");
         }
         var notices = await portal.NoticesAsync(filing.TransactionId, ct);
         foreach (var notice in notices)
         {
             var doc = filing.Documents.FirstOrDefault(d => d.Kind == FilingDocument.Notice && d.Id == notice.Id);
             if (doc == null) filing.Documents.Add(doc = new() { Kind = FilingDocument.Notice, Id = notice.Id });
-            doc.Number = notice.Number; doc.Title = notice.Title; doc.Date = notice.SentAt;
+            doc.Title = notice.Title; doc.Date = notice.SentAt;
             if (File.Exists(doc.Path)) continue;
             if (await portal.DownloadNoticeAsync(filing.TransactionId, notice.Id, ct) is { } file) doc.Path = await TaxReturnFiles.StoreAsync(folder, "ThongBao", notice.Id, file, account.TaxCode, ct);
-            else notes.Add("thiếu tệp thông báo " + notice.Number);
+            else notes.Add("thiếu tệp thông báo " + notice.Title);
         }
         return notes.Count == 0 ? $"Thành công • {notices.Count} thông báo" : "Một phần: " + string.Join("; ", notes);
     }
@@ -210,15 +228,16 @@ public partial class MainViewModel
     [RelayCommand] private Task ExportTaxReturnsAsync() => Run(async ct =>
     {
         var account = RequireAccount();
-        if (Filings.Count == 0) throw new InvalidDataException("Chưa có tờ khai để xuất. Bấm \"Tra cứu tờ khai\" trước.");
+        if (Filings.Count == 0) throw new InvalidDataException("Chưa có tờ khai để xuất. Bấm \"Tra cứu hồ sơ\" trước.");
         var path = SaveFile($"ToKhai_{account.TaxCode}_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx", "Excel (*.xlsx)|*.xlsx"); if (path == null) return;
         await ExcelService.WriteAsync(path, Filings.Select(r => r.Record).Select(f => new
         {
-            MST = account.TaxCode, MaGiaoDich = f.TransactionId, MaToKhai = f.Code, ToKhai = f.FormName.Length > 0 ? f.FormName : f.Code, KyTinhThue = f.Period,
-            LoaiToKhai = f.FilingKind, LanNop = f.SubmissionCount, LanBoSung = f.SupplementNumber, NgayNop = f.SubmittedAt?.ToString("dd/MM/yyyy HH:mm:ss") ?? "",
-            NoiNop = f.TaxOffice, TrangThai = f.Status, NguonTrangThai = f.Source == FilingRecord.EtaxSource ? "Cổng Thuế điện tử" : "Người dùng nhập",
+            MST = account.TaxCode, MaHoSo = f.TransactionId, MaToKhai = f.Code, ToKhai = f.FormName.Length > 0 ? f.FormName : f.Code, KyTinhThue = f.Period,
+            LoaiToKhai = f.FilingKind, LanNop = f.SubmissionCount, LanBoSung = f.SupplementNumber, NgayNop = f.SubmittedAt?.ToString("dd/MM/yyyy HH:mm") ?? "",
+            NoiNop = f.TaxOffice, TrangThai = f.Status,
+            NguonTrangThai = f.Source switch { FilingRecord.DvcSource => "Cổng dịch vụ công", FilingRecord.EtaxSource => "Cổng Thuế điện tử (bản cũ)", _ => "Người dùng nhập" },
             ThoiDiemTraCuu = f.CheckedAtUtc?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "",
-            ThongBao = string.Join("; ", f.Documents.Where(d => d.Kind == FilingDocument.Notice).Select(d => $"{d.Number} {d.Title}")),
+            ThongBao = string.Join("; ", f.Documents.Where(d => d.Kind == FilingDocument.Notice).Select(d => $"{d.Title} {d.Date:dd/MM/yyyy HH:mm}".Trim())),
             TepToKhai = File.Exists(f.Path) ? f.Path : ""
         }).ToArray(), ct);
         Message = $"Đã xuất {Filings.Count} tờ khai ra {path}";
@@ -243,12 +262,12 @@ public partial class MainViewModel
     [RelayCommand] private Task SaveFilingAsync() => Run(async ct =>
     {
         var f = SelectedFiling?.Record ?? throw new InvalidDataException("Chọn tờ khai cần sửa.");
-        if (f.Source == FilingRecord.EtaxSource) throw new InvalidDataException("Tờ khai tra cứu từ cổng giữ mã, kỳ và trạng thái của cổng; không sửa tay. Bấm \"Tra cứu tờ khai\" để cập nhật trạng thái.");
+        if (f.FromPortal) throw new InvalidDataException("Hồ sơ tra cứu từ cổng giữ mã, kỳ và trạng thái của cổng; không sửa tay. Bấm \"Tra cứu hồ sơ\" để cập nhật trạng thái.");
         f.Code = FilingCode; f.Period = FilingPeriod; f.Status = FilingStatus; await db.SaveFilingAsync(f, ct); await LoadAccount(ct); Message = "Đã lưu thông tin tờ khai.";
     });
     [RelayCommand] private Task OpenFilingAsync() => Run(ct =>
     {
-        if (SelectedFiling?.Record is not { } f || !File.Exists(f.Path)) throw new InvalidDataException("Chọn tờ khai đã có tệp (tờ khai từ cổng: bấm \"Tải XML + thông báo\" trước).");
+        if (SelectedFiling?.Record is not { } f || !File.Exists(f.Path)) throw new InvalidDataException("Chọn tờ khai đã có tệp (hồ sơ từ cổng: bấm \"Tải tờ khai + thông báo\" trước).");
         var extension = Path.GetExtension(f.Path).ToLowerInvariant();
         if (extension == ".xml") Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { Path.GetFullPath(f.Path) }, UseShellExecute = false });
         else if (extension == ".pdf") OpenTrusted(Path.GetFullPath(f.Path));

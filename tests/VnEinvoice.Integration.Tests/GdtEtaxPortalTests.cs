@@ -3,10 +3,11 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json;
 using VnEinvoice.Core.Networking;
 using VnEinvoice.Infrastructure;
 using Xunit;
-using static VnEinvoice.Integration.Tests.EtaxFixtures;
+using static VnEinvoice.Integration.Tests.DvcFixtures;
 
 namespace VnEinvoice.Integration.Tests;
 
@@ -14,15 +15,23 @@ namespace VnEinvoice.Integration.Tests;
 public sealed class GdtEtaxPortalTests
 {
     private const string Password = "mật-khẩu tổng hợp";
+    private static readonly DateOnly From = new(2026, 10, 1), To = new(2026, 10, 31);
+
+    private static async Task<GdtEtaxPortal> LoggedIn(DvcPortalHandler portal)
+    {
+        var client = new GdtEtaxPortal(_ => portal, TimeSpan.Zero);
+        await client.GetCaptchaAsync(default);
+        await client.LoginAsync(" 0100000001-QL ", Password, " abc12 ", default);
+        return client;
+    }
 
     [Fact]
-    public async Task LoginSsoSearchAndDownload_FollowsVerifiedPortalFlow()
+    public async Task LoginSearchAndDownload_FollowsVerifiedPortalFlow()
     {
-        var portal = new EtaxPortalHandler();
+        var portal = new DvcPortalHandler();
         using var client = new GdtEtaxPortal(_ => portal, TimeSpan.Zero);
 
-        var captcha = await client.GetCaptchaAsync(default);
-        Assert.Equal(EtaxPortalHandler.Png, captcha);
+        Assert.Equal(DvcPortalHandler.Png, await client.GetCaptchaAsync(default));
         await client.LoginAsync(" 0100000001-QL ", Password, " abc12 ", default);
 
         Assert.True(client.IsReady);
@@ -32,53 +41,102 @@ public sealed class GdtEtaxPortalTests
         Assert.Equal("0100000001-QL", login.Form["tenDN"]);
         Assert.Equal(Password, Encoding.UTF8.GetString(Convert.FromBase64String(login.Form["matKhau"]))); // btoa(UTF-8) như frontend
         Assert.Equal(("DN", "abc12"), (login.Form["doiTuong"], login.Form["captcha"]));
-        Assert.Equal("csrf-after-login", Assert.Single(portal.Requests, r => r.Path == "/tthc/sso/redirect-to-service").Csrf);
-        // Trang plugin ký số được vượt bằng đúng sự kiện frontend gọi khi plugin trả lời.
-        Assert.Contains(portal.Requests, r => r.Form.GetValueOrDefault("dse_operationName") == "corporateHomeProc" && r.Form["dse_nextEventName"] == "startTTHC");
-        Assert.All(portal.Requests, r => Assert.True(r.Host is GdtEtaxPortal.PublicServicesHost or GdtEtaxPortal.EtaxHost));
+        Assert.All(portal.Requests, r => Assert.Equal(GdtEtaxPortal.PublicServicesHost, r.Host));
 
-        var first = await client.SearchAsync(new(2026, 1, 1), new(2026, 11, 28), 1, default);
+        Assert.Equal(DvcPortalHandler.Png, await client.GetSearchCaptchaAsync(default));
+        Assert.EndsWith("/tthc/getCaptcha", portal.Requests.Last().Path);
+        var first = await client.SearchAsync(From, To, " right ", default);
         var query = portal.Requests.Last();
-        Assert.Equal(("query", "01/01/2026", "28/11/2026", "00"), (query.Form["dse_nextEventName"], query.Form["qryFromDate"], query.Form["qryToDate"], query.Form["maTKhai"]));
-        Assert.Equal(("5", SessionId, ProcessorId), (query.Form["dse_pageId"], query.Form["dse_sessionId"], query.Form["dse_processorId"]));
+        Assert.Equal("/tthc/ho-so/search", query.Path);
+        Assert.Equal("?maNghiepVu=&maTTHC=&maToKhai=&maHoSo=&tuNgay=01%2F10%2F2026&denNgay=31%2F10%2F2026&scope_tdt1=SELF&mstUyQuyen_tdt1=&captcha=right", query.Query);
+        Assert.True(query.Htmx);
         Assert.Equal((1, 2, 3), (first.Page, first.TotalPages, first.TotalRecords));
-        Assert.Equal(["11220260000000001", "11220260000000009"], first.Items.Select(i => i.TransactionId));
-        var second = await client.SearchAsync(new(2026, 1, 1), new(2026, 11, 28), 2, default);
-        Assert.EndsWith("&pn=2", portal.Requests.Last().Query);
-        Assert.Contains("dse_pageId=6", portal.Requests.Last().Query); // trang 2 theo aGotoURL của trang 1
-        Assert.Equal("11320260000000003", Assert.Single(second.Items).TransactionId);
+        Assert.Equal([ReturnId, ExtensionId], first.Items.Select(i => i.TransactionId));
+        // Trang 2 như nút phân trang của web: gửi lại form (ô mã xác nhận đã bị làm mới nên rỗng) kèm page/size.
+        var second = await client.SearchPageAsync(From, To, 2, default);
+        Assert.EndsWith("&captcha=&page=2&size=10", portal.Requests.Last().Query);
+        Assert.Equal(LaterId, Assert.Single(second.Items).TransactionId);
 
-        // Dòng 11220260000000001 nằm ở trang 1, trang đang mở là trang 2: client tra lại đúng mã giao dịch rồi mới tải.
-        var file = await client.DownloadReturnAsync("11220260000000001", default);
-        Assert.Equal(".xml", file!.Extension);
-        Assert.Contains("<mst>" + TaxCode + "</mst>", Encoding.UTF8.GetString(file.Content));
-        var reselect = portal.Requests[^2];
-        Assert.Equal(("query", "11220260000000001", "01/01/2026", DateTime.Today.ToString("dd/MM/yyyy")), (reselect.Form["dse_nextEventName"], reselect.Form["ma_gd"], reselect.Form["qryFromDate"], reselect.Form["qryToDate"]));
-        Assert.Contains("dse_nextEventName=downTkhai&messageId=11220260000000001", portal.Requests.Last().Query);
-        var requests = portal.Requests.Count;
-        Assert.Equal(".xls", (await client.DownloadAttachmentAsync("11220260000000001", "11220260000000002", default))!.Extension);
-        Assert.Equal(requests + 1, portal.Requests.Count); // phụ lục đã nằm trong kết quả đang mở: không tra lại
-        Assert.Null(await client.DownloadReturnAsync("11220260000000009", default)); // "Không tìm thấy tệp"
-        await Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadAttachmentAsync("11220260000000001", "11220260000000077", default));
-
-        var notices = await client.NoticesAsync("11220260000000001", default);
-        Assert.Equal(["11200000000000001", "11200000000000002"], notices.Select(n => n.Id));
-        var notice = await client.DownloadNoticeAsync("11220260000000001", "11200000000000002", default);
-        Assert.Contains("<maNNhan>", Encoding.UTF8.GetString(notice!.Content));
+        // Hồ sơ ở trang 1 trong khi trang 2 đang hiển thị: cổng từ chối validateIdTkhai, client mở lại trang 1 (như bấm số trang) rồi kiểm tra lại.
+        var file = await client.DownloadDossierAsync(ReturnId, default);
+        Assert.Equal(".zip", file!.Extension);
+        Assert.Equal(DossierZip(ReturnId), file.Content);
+        Assert.Equal(["/tthc/tchs/files/detail/" + ReturnId, "/tthc/tchs/validateIdTkhai", "/tthc/ho-so/search", "/tthc/tchs/validateIdTkhai", "/tthc/tchs/downloadhoso"],
+            portal.Requests.TakeLast(5).Select(r => r.Path));
+        Assert.EndsWith("&captcha=&page=1&size=10", portal.Requests[^3].Query);
+        // Như frontend: POST JSON kèm CSRF của trang chi tiết.
         var download = portal.Requests.Last();
-        Assert.Equal(("dsTBaoViewPage", "download", "11200000000000002"), (download.Form["dse_processorState"], download.Form["dse_nextEventName"], download.Form["messageId"]));
-        await Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadReturnAsync("1&dse_nextEventName=x", default));
-        await Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadReturnAsync("123", default)); // không theo mẫu 17 số: không đoán năm
+        Assert.Equal(("csrf-detail-" + ReturnId, $$"""{"maHoSo":"{{ReturnId}}"}"""), (download.Csrf, download.Body));
+        Assert.NotNull(await client.DownloadDossierAsync(ReturnId, default));
+        Assert.Equal("/tthc/tchs/validateIdTkhai", portal.Requests[^2].Path); // trang 1 đang hiển thị: không mở lại
+
+        var notices = await client.NoticesAsync(ReturnId, default);
+        Assert.Equal(["10820260000000001", "10820260000000002"], notices.Select(n => n.Id));
+        var requests = portal.Requests.Count;
+        var notice = await client.DownloadNoticeAsync(ReturnId, "10820260000000002", default);
+        Assert.Equal(".xml", notice!.Extension);
+        Assert.Contains("<maNNhan>" + TaxCode, Encoding.UTF8.GetString(notice.Content));
+        Assert.Equal(requests + 1, portal.Requests.Count); // trang chi tiết đang mở: không mở lại
+        Assert.Equal($$"""{"idTbao":"10820260000000002","loaiTBao":""}""", portal.Requests.Last().Body);
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadNoticeAsync(ReturnId, "10820260000000077", default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadNoticeAsync(ReturnId, "1&x=2", default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadDossierAsync("../x", default));
+        Assert.Null(await client.DownloadDossierAsync(ExtensionId, default)); // cổng trả JSON không có nội dung
 
         await client.LogoutAsync();
-        Assert.Equal("csrf-after-login", Assert.Single(portal.Requests, r => r.Path == "/tthc/logout").Csrf);
+        Assert.Equal("csrf-detail-" + ExtensionId, Assert.Single(portal.Requests, r => r.Path == "/tthc/logout").Csrf);
         Assert.False(client.IsReady);
+    }
+
+    [Fact]
+    public async Task Search_RequiresUserCaptchaAndMonthRange_AndPagingOnlyAfterCaptchaSearch()
+    {
+        var portal = new DvcPortalHandler();
+        using var client = await LoggedIn(portal);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.SearchAsync(From, To, " ", default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.SearchAsync(new(2026, 10, 1), new(2026, 11, 1), "right", default)); // 31 ngày > 30
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.SearchAsync(To, From, "right", default));
+        // Không có lượt tra cứu kèm mã xác nhận của đúng khoảng ngày: không gọi trang sau (không lách CAPTCHA).
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.SearchPageAsync(From, To, 2, default));
+        Assert.DoesNotContain(portal.Requests, r => r.Path == "/tthc/ho-so/search");
+
+        var wrong = await Assert.ThrowsAsync<InvalidDataException>(() => client.SearchAsync(From, To, "wrong", default));
+        Assert.Contains("Mã xác nhận", wrong.Message);
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.SearchPageAsync(From, To, 2, default));
+
+        await client.SearchAsync(From, To, "right", default);
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.SearchPageAsync(new(2026, 9, 1), new(2026, 9, 30), 2, default));
+        Assert.DoesNotContain(portal.Requests, r => r.Path == "/tthc/ho-so/search" && r.Query.Contains("page="));
+    }
+
+    [Fact]
+    public async Task Download_DossierOutsideLatestSearch_IsRefusedWithExplanation()
+    {
+        var portal = new DvcPortalHandler();
+        using var client = await LoggedIn(portal);
+        await client.SearchAsync(From, To, "right", default);
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadDossierAsync(LaterId, default)); // ở trang 2, chưa mở
+        Assert.Contains("lượt tra cứu gần nhất", error.Message);
+        Assert.DoesNotContain(portal.Requests, r => r.Path == "/tthc/tchs/downloadhoso");
+    }
+
+    [Fact]
+    public async Task EtaxKindDossier_IsNotDownloadedThroughDvcEndpoint()
+    {
+        var portal = new DvcPortalHandler { EtaxKind = true };
+        using var client = await LoggedIn(portal);
+        await client.SearchAsync(From, To, "right", default);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadDossierAsync(ReturnId, default));
+        Assert.DoesNotContain(portal.Requests, r => r.Path == "/tthc/tchs/downloadhoso");
     }
 
     [Fact]
     public async Task Login_WrongCaptcha_SendsOnePostAndExplainsCaptcha()
     {
-        var portal = new EtaxPortalHandler { LoginBody = """{"status":"999","desc":"Mã captcha không đúng, vui lòng thử lại."}""" };
+        var portal = new DvcPortalHandler { LoginBody = """{"status":"999","desc":"Mã captcha không đúng, vui lòng thử lại."}""" };
         using var client = new GdtEtaxPortal(_ => portal, TimeSpan.Zero);
         await client.GetCaptchaAsync(default);
 
@@ -87,15 +145,15 @@ public sealed class GdtEtaxPortalTests
         Assert.Contains("CAPTCHA", error.Message);
         Assert.DoesNotContain(Password, error.Message);
         Assert.Single(portal.Requests, r => r.Path == "/tthc/loginLDAP");
-        Assert.DoesNotContain(portal.Requests, r => r.Host == GdtEtaxPortal.EtaxHost);
         Assert.False(client.IsReady);
-        await Assert.ThrowsAsync<AuthenticationRequiredException>(() => client.SearchAsync(new(2026, 1, 1), new(2026, 1, 31), 1, default));
+        await Assert.ThrowsAsync<AuthenticationRequiredException>(() => client.SearchAsync(From, To, "right", default));
+        await Assert.ThrowsAsync<AuthenticationRequiredException>(() => client.GetSearchCaptchaAsync(default));
     }
 
     [Fact]
     public async Task Login_OtherPortalMessage_IsShownWithoutEchoingPassword()
     {
-        var portal = new EtaxPortalHandler { LoginBody = $$"""{"status":"999","desc":"Sai {{Password}}"}""" };
+        var portal = new DvcPortalHandler { LoginBody = $$"""{"status":"999","desc":"Sai {{Password}}"}""" };
         using var client = new GdtEtaxPortal(_ => portal, TimeSpan.Zero);
         await client.GetCaptchaAsync(default);
 
@@ -106,55 +164,38 @@ public sealed class GdtEtaxPortalTests
     }
 
     [Fact]
-    public async Task SsoUrlOutsideEtaxHost_IsRejectedWithoutFollowing()
+    public async Task ExpiredSession_RequiresLoginAgain()
     {
-        var portal = new EtaxPortalHandler { SsoTarget = "https://example.invalid/etaxnnt/?code=x" };
-        using var client = new GdtEtaxPortal(_ => portal, TimeSpan.Zero);
-        await client.GetCaptchaAsync(default);
-
-        await Assert.ThrowsAsync<InvalidDataException>(() => client.LoginAsync("0100000001-QL", Password, "abc12", default));
-
-        Assert.DoesNotContain(portal.Requests, r => r.Host is not (GdtEtaxPortal.PublicServicesHost or GdtEtaxPortal.EtaxHost));
-        Assert.False(client.IsReady);
-    }
-
-    [Fact]
-    public async Task ExpiredEtaxSession_RequiresLoginAgain()
-    {
-        var portal = new EtaxPortalHandler();
-        using var client = new GdtEtaxPortal(_ => portal, TimeSpan.Zero);
-        await client.GetCaptchaAsync(default);
-        await client.LoginAsync("0100000001-QL", Password, "abc12", default);
+        var portal = new DvcPortalHandler();
+        using var client = await LoggedIn(portal);
         portal.Expired = true;
 
-        await Assert.ThrowsAsync<AuthenticationRequiredException>(() => client.SearchAsync(new(2026, 1, 1), new(2026, 1, 31), 1, default));
+        await Assert.ThrowsAsync<AuthenticationRequiredException>(() => client.SearchAsync(From, To, "right", default));
         Assert.False(client.IsReady);
-        await Assert.ThrowsAsync<AuthenticationRequiredException>(() => client.DownloadReturnAsync("11220260000000001", default));
+        await Assert.ThrowsAsync<AuthenticationRequiredException>(() => client.DownloadDossierAsync(ReturnId, default));
     }
 
     [Fact]
     public async Task EmptySearch_ReturnsNoRows()
     {
-        var portal = new EtaxPortalHandler { Empty = true };
-        using var client = new GdtEtaxPortal(_ => portal, TimeSpan.Zero);
-        await client.GetCaptchaAsync(default);
-        await client.LoginAsync("0100000001-QL", Password, "abc12", default);
+        var portal = new DvcPortalHandler { Empty = true };
+        using var client = await LoggedIn(portal);
 
-        var page = await client.SearchAsync(new(2026, 1, 1), new(2026, 11, 28), 1, default);
+        var page = await client.SearchAsync(From, To, "right", default);
 
         Assert.Empty(page.Items);
-        Assert.Equal(0, page.TotalRecords);
+        Assert.Equal((0, 0), (page.TotalPages, page.TotalRecords));
     }
 
     [Fact]
     public async Task LoginPortalAdapter_ReturnsPngCaptchaAndProfile_AndKeepsSessionOnlyWhenPreserved()
     {
         var accountId = Guid.NewGuid();
-        using var sessions = new EtaxSessions(_ => new EtaxPortalHandler());
+        using var sessions = new EtaxSessions(_ => new DvcPortalHandler());
         using (var login = new GdtEtaxLoginPortal(sessions))
         {
             var captcha = await login.GetCaptchaAsync(default);
-            Assert.Equal(EtaxPortalHandler.Png, captcha.Png);
+            Assert.Equal(DvcPortalHandler.Png, captcha.Png);
             var profile = await login.LoginAsync("0100000001-QL", Password, captcha.Key, "abc12", default);
             Assert.Equal(TaxCode, profile.TaxCode);
             login.PreserveSession(accountId);
@@ -164,90 +205,82 @@ public sealed class GdtEtaxPortalTests
         Assert.Null(sessions.Get(accountId));
     }
 
-    internal sealed record Recorded(string Method, string Host, string Path, string Query, string? Csrf, Dictionary<string, string> Form);
+    internal sealed record Recorded(string Method, string Host, string Path, string Query, string? Csrf, bool Htmx, string Body, Dictionary<string, string> Form);
 
-    /// <summary>Giả lập dichvucong + thuedientu theo luồng đã quan sát; trả trang tổng hợp, không gọi mạng.</summary>
-    internal sealed class EtaxPortalHandler : HttpMessageHandler
+    /// <summary>Giả lập dichvucong theo luồng đã quan sát 28/11/2026; trả trang tổng hợp, không gọi mạng.</summary>
+    internal sealed class DvcPortalHandler : HttpMessageHandler
     {
         public static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
         public List<Recorded> Requests { get; } = [];
         public string LoginBody { get; set; } = """{"status":"200"}""";
-        public string SsoTarget { get; set; } = "https://thuedientu.gdt.gov.vn/etaxnnt/?vnconnect=SSOTHUE&code=synthetic-code&module=360103";
         public bool Expired { get; set; }
         public bool Empty { get; set; }
+        public bool EtaxKind { get; set; }
+        // Như cổng thật: validateIdTkhai chỉ nhận mã hồ sơ thuộc kết quả tra cứu gần nhất.
+        private readonly HashSet<string> shown = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var uri = request.RequestUri!;
-            var form = request.Content is FormUrlEncodedContent content
-                ? (await content.ReadAsStringAsync(ct)).Split('&', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Split('=', 2)).ToDictionary(p => WebUtility.UrlDecode(p[0]), p => WebUtility.UrlDecode(p[1]))
+            var body = request.Content == null ? "" : await request.Content.ReadAsStringAsync(ct);
+            var form = request.Content is FormUrlEncodedContent
+                ? body.Split('&', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Split('=', 2)).ToDictionary(p => WebUtility.UrlDecode(p[0]), p => WebUtility.UrlDecode(p[1]))
                 : [];
             var csrf = request.Headers.TryGetValues("X-XSRF-TOKEN", out var values) ? values.Single() : null;
-            Requests.Add(new(request.Method.Method, uri.Host, uri.AbsolutePath, uri.Query, csrf, form));
+            Requests.Add(new(request.Method.Method, uri.Host, uri.AbsolutePath, uri.Query, csrf, request.Headers.Contains("HX-Request"), body, form));
             Assert.Equal(Uri.UriSchemeHttps, uri.Scheme);
-            if (uri.Host == GdtEtaxPortal.PublicServicesHost) return Services(uri, csrf);
-            Assert.Equal(GdtEtaxPortal.EtaxHost, uri.Host);
-            if (Expired) return Html(TimeoutPage);
-            if (uri.AbsolutePath == "/etaxnnt/") return Redirect("/etaxnnt/EstablishSession?&fromOpName=corpJumpProc&toOpName=ssoTTHC");
-            if (uri.AbsolutePath == "/etaxnnt/EstablishSession") return Html(JumpPage);
-            Assert.Equal("/etaxnnt/Request", uri.AbsolutePath);
+            Assert.Equal(GdtEtaxPortal.PublicServicesHost, uri.Host);
             var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
-            string Value(string name) => form.GetValueOrDefault(name) ?? query[name] ?? "";
-            return (Value("dse_operationName"), Value("dse_nextEventName")) switch
+            var loggedIn = Requests.Any(r => r.Path == "/tthc/home");
+            if (Expired && loggedIn) return new(HttpStatusCode.Forbidden) { Content = new ByteArrayContent([]) };
+            switch (uri.AbsolutePath)
             {
-                ("corpJumpProc", "start") => Html(AutoSubmit("corpUserLoginProc", "startSSO_TTHC", 2)),
-                ("corpUserLoginProc", "startSSO_TTHC") => Html(PluginCheckPage),
-                ("corporateHomeProc", "startTTHC") => Html(AutoSubmit("retailIndexProc", "start", 4, "traCuuToKhaiProc")),
-                ("traCuuToKhaiProc", "start") => Html(SearchPage(5)),
-                ("traCuuToKhaiProc", "query") => Query(Value("ma_gd"), query["pn"]),
-                // Như cổng thật: chỉ tải được tệp của dòng thuộc kết quả đang hiển thị, ngoài ra trả "Không tìm thấy tệp".
-                ("traCuuToKhaiProc", "downTkhai" or "downBke" or "viewTBao") when !shown.Contains(query["messageId"] ?? query["ctMaGDich"] ?? "") => Html(MissingFilePage(8)),
-                ("traCuuToKhaiProc", "downTkhai") when query["messageId"] == "11220260000000001" => File("ETAX11220260000000001.xml", ReturnXml(TaxCode)),
-                ("traCuuToKhaiProc", "downTkhai") => Html(MissingFilePage(8)),
-                ("traCuuToKhaiProc", "downBke") => File("ETAX11220260000000002.xls", "binary-xls"),
-                ("traCuuToKhaiProc", "viewTBao") => Html(NoticePage(9, ("11200000000000001", "0001/2026/TB-TĐT", "V/v: Tiếp nhận hồ sơ thuế điện tử", "06/10/2026 10:29:10"), ("11200000000000002", "0002/2026/TB-TĐT", "V/v: Xác nhận nộp hồ sơ thuế điện tử", "06/10/2026 16:00:00"))),
-                ("traCuuToKhaiProc", "download") => File("ETAX" + form["messageId"] + ".xml", NoticeXml(TaxCode)),
-                var other => throw new InvalidOperationException("Request ngoài luồng đã kiểm tra: " + other)
-            };
+                case "/tthc/login": return Html(LoginPage("csrf-before-login"));
+                case "/tthc/login/getCaptcha" or "/tthc/getCaptcha": return Image();
+                case "/tthc/loginLDAP": return Json(LoginBody);
+                case "/tthc/home": return Html(HomePage("csrf-after-login"));
+                case "/tthc/logout": return Json("{}");
+                case "/tthc/ho-so/search": return Search(query["captcha"] ?? "", query["page"]);
+                case "/tthc/tchs/validateIdTkhai": return Text(shown.Contains(query["idTKhai"] ?? "") ? "200" : "400");
+                case "/tthc/tchs/downloadhoso":
+                {
+                    var id = JsonDocument.Parse(body).RootElement.GetProperty("maHoSo").GetString()!;
+                    Assert.Equal("csrf-detail-" + id, csrf);
+                    return Json(id == ReturnId ? FileJson($"files_{id}.zip", "application/zip", DossierZip(id)) : """{"fileName":null,"fileType":null,"content":null}""");
+                }
+                case "/tthc/tchs/downloadthongbao":
+                {
+                    var id = JsonDocument.Parse(body).RootElement.GetProperty("idTbao").GetString()!;
+                    return Json(FileJson($"Thong bao_{id}.xml", "xml", Encoding.UTF8.GetBytes(NoticeXml(TaxCode))));
+                }
+            }
+            if (uri.AbsolutePath.StartsWith("/tthc/tchs/files/detail/", StringComparison.Ordinal))
+            {
+                var id = Uri.UnescapeDataString(uri.AbsolutePath["/tthc/tchs/files/detail/".Length..]);
+                return Html(DetailPage("csrf-detail-" + id, id, EtaxKind,
+                    ("10820260000000001", "V/v: Tiếp nhận hồ sơ thuế điện tử TT19", "13:35 12/10/2026"),
+                    ("10820260000000002", "V/v: Xác nhận nộp hồ sơ thuế điện tử TT19", "03:01 13/10/2026")));
+            }
+            throw new InvalidOperationException("Request ngoài luồng đã kiểm tra: " + uri);
         }
-        private readonly HashSet<string> shown = [];
-        private static readonly string First = Row(1, "11220260000000001", "01/GTGT-TỜ KHAI THUẾ GIÁ TRỊ GIA TĂNG (TT80/2021)", "Q3/2026", "Chính thức", 1, 0, "06/10/2026 10:29:02", "Cơ quan thuế chấp nhận hồ sơ khai thuế điện tử của NNT")
-            + AttachmentRow("1.1", "11220260000000002", "PL-Phụ lục kiểm thử", "06/10/2026 10:30:00");
-        private static readonly string NoFile = Row(2, "11220260000000009", "05/QTT-TNCN-TỜ KHAI QUYẾT TOÁN THUẾ THU NHẬP CÁ NHÂN (TT80/2021)", "2025", "Chính thức", 1, 0, "22/03/2026 15:59:57", "Cơ quan thuế chấp nhận hồ sơ khai thuế điện tử của NNT", hasFile: false);
-        private static readonly string Third = Row(3, "11320260000000003", "04/TNDN-TỜ KHAI THUẾ THU NHẬP DOANH NGHIỆP", "2025", "Chính thức", 1, 0, "22/03/2026 15:51:47", "Cơ quan thuế chấp nhận hồ sơ khai thuế điện tử của NNT");
-        private HttpResponseMessage Query(string transactionId, string? page)
+
+        private HttpResponseMessage Search(string captcha, string? page)
         {
+            if (page == null && captcha != "right") return new(HttpStatusCode.BadRequest) { Content = new StringContent("Mã captcha không chính xác, vui lòng thử lại!", Encoding.UTF8, "text/plain") };
             shown.Clear();
-            var (html, ids) = (transactionId, page) switch
-            {
-                _ when Empty => (SearchPage(6, empty: true), Array.Empty<string>()),
-                ("11220260000000001", _) => (SearchPage(6, First, 1, 1, 1), ["11220260000000001", "11220260000000002"]),
-                ("11220260000000009", _) => (SearchPage(6, NoFile, 1, 1, 1), ["11220260000000009"]),
-                ("", "2") => (SearchPage(7, Third, 2, 2, 3), ["11320260000000003"]),
-                ("", _) => (SearchPage(6, First + NoFile, 1, 2, 3), new[] { "11220260000000001", "11220260000000002", "11220260000000009" }),
-                _ => (SearchPage(6, empty: true), [])
-            };
-            foreach (var id in ids) shown.Add(id);
-            return Html(html);
+            if (Empty) return Html(EmptyResult);
+            if (page == "2") { shown.Add(LaterId); return Html(SearchResult(2, 2, 3, LaterRow)); }
+            shown.Add(ReturnId); shown.Add(ExtensionId);
+            return Html(SearchResult(1, 2, 3, ReturnRow + ExtensionRow));
         }
-        private HttpResponseMessage Services(Uri uri, string? csrf) => uri.AbsolutePath switch
-        {
-            "/tthc/login" => Html(LoginPage("csrf-before-login")),
-            "/tthc/login/getCaptcha" => new(HttpStatusCode.OK) { Content = new ByteArrayContent(Png) { Headers = { ContentType = new("image/png") } } },
-            "/tthc/loginLDAP" => Json(LoginBody),
-            "/tthc/home" => Html(HomePage("csrf-after-login")),
-            "/tthc/sso/redirect-to-service" when uri.Query == "?module=360103" && csrf == "csrf-after-login" => new(HttpStatusCode.OK) { Content = new StringContent(SsoTarget) },
-            "/tthc/logout" => new(HttpStatusCode.OK),
-            _ => new(HttpStatusCode.Forbidden)
-        };
+
         private static HttpResponseMessage Html(string html) => new(HttpStatusCode.OK) { Content = new StringContent(html, Encoding.UTF8, "text/html") };
+        private static HttpResponseMessage Text(string text) => new(HttpStatusCode.OK) { Content = new StringContent(text, Encoding.UTF8, "text/plain") };
         private static HttpResponseMessage Json(string json) => new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
-        private static HttpResponseMessage Redirect(string location) => new(HttpStatusCode.Found) { Headers = { Location = new Uri(location, UriKind.Relative) } };
-        private static HttpResponseMessage File(string name, string body)
+        private static HttpResponseMessage Image()
         {
-            var content = new ByteArrayContent(Encoding.UTF8.GetBytes(body));
-            content.Headers.ContentType = new("application/octet-stream");
-            content.Headers.ContentDisposition = new("attachment") { FileName = name };
+            var content = new ByteArrayContent(Png);
+            content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
             return new(HttpStatusCode.OK) { Content = content };
         }
     }

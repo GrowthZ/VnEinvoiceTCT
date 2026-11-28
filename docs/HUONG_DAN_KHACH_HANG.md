@@ -1,11 +1,11 @@
 # VN E-Invoice Manager — Hướng dẫn cài đặt và sử dụng
 
-Phiên bản 0.6.3 (28/11/2026) • Windows 10/11 (64-bit)
+Phiên bản 0.7.0 (28/11/2026) • Windows 10/11 (64-bit)
 
 VN E-Invoice Manager giúp kế toán quản lý hóa đơn điện tử của nhiều doanh nghiệp trên cùng một máy:
 - tra cứu danh sách hóa đơn mua vào, bán ra trên cổng hóa đơn điện tử của cơ quan Thuế (hoadondientu.gdt.gov.vn);
 - tải XML và PDF của các hóa đơn cần dùng, kể cả PDF gốc từ nhà cung cấp hóa đơn (M-Invoice, Viettel, VNPT, MISA);
-- tra cứu và tải tờ khai thuế đã nộp cùng thông báo của cơ quan Thuế (Thuế điện tử);
+- tra cứu và tải tờ khai thuế đã nộp cùng thông báo của cơ quan Thuế (dịch vụ công dichvucong.gdt.gov.vn);
 - xuất Excel và lưu trữ toàn bộ dữ liệu ngay trên máy của bạn.
 
 ---
@@ -19,7 +19,7 @@ VN E-Invoice Manager giúp kế toán quản lý hóa đơn điện tử của n
 | Kết nối Internet | Để đăng nhập phần mềm và kết nối cổng hoadondientu.gdt.gov.vn. |
 | Tài khoản sử dụng phần mềm | Tên đăng nhập và mật khẩu do đơn vị cung cấp phần mềm cấp. |
 | Tài khoản tra cứu hóa đơn điện tử của doanh nghiệp | Tên đăng nhập (thường là mã số thuế) và mật khẩu bạn vẫn dùng trên hoadondientu.gdt.gov.vn. |
-| Tài khoản Thuế điện tử của doanh nghiệp (nếu tải tờ khai) | Tên đăng nhập (thường là `MST-QL`) và mật khẩu bạn dùng trên thuedientu.gdt.gov.vn / dichvucong.gdt.gov.vn. |
+| Tài khoản Thuế điện tử của doanh nghiệp (nếu tải tờ khai) | Tên đăng nhập (thường là `MST-QL`) và mật khẩu bạn dùng để đăng nhập dichvucong.gdt.gov.vn (đối tượng Doanh nghiệp). |
 | Khoảng 500 MB ổ đĩa trống | Chưa tính dung lượng XML/PDF tải về. |
 
 ---
@@ -217,16 +217,17 @@ Muốn đổi nơi lưu: vào **Cài đặt → Thư mục lưu tài liệu mớ
 - **Tổng quan**: số doanh nghiệp, số hóa đơn đầu vào/đầu ra và giá trị theo khoảng ngày.
 - **Hóa đơn điện tử**: tra cứu các hóa đơn **đã lưu trên máy** (đã tải chi tiết hoặc nhập XML), xem chi tiết hàng hóa, mở XML, xuất XML.
 - **Nhập XML Offline**: nhập hóa đơn XML có từ nguồn khác (chọn file hoặc cả thư mục).
-- **Tờ khai thuế**: tải tờ khai đã nộp và thông báo của cơ quan Thuế từ Thuế điện tử.
-  1. **Doanh nghiệp → Sửa**: nhập **Tài khoản Thuế điện tử** (thường là `MST-QL`) và mật khẩu Thuế điện tử, bấm **Lưu doanh nghiệp**.
-  2. Mở **Tờ khai thuế**, bấm **Đăng nhập Thuế điện tử**, nhập mã CAPTCHA đúng chữ thường/hoa như trong ảnh.
-  3. Chọn **Ngày nộp từ/đến**, bấm **Tra cứu tờ khai**. Danh sách hiện mã tờ khai, kỳ, lần nộp, ngày nộp và trạng thái của cổng.
-  4. Tích các tờ khai cần lấy (không tích = tất cả), bấm **Tải XML + thông báo**. File nằm trong thư mục lưu, mục `MST\ToKhai\năm\mã giao dịch`. Bấm **Mở thư mục** để xem.
-  5. **Xuất Excel** để có bảng trạng thái tờ khai.
+- **Tờ khai thuế**: tra cứu hồ sơ đã nộp trên dịch vụ công (dichvucong.gdt.gov.vn → Tra cứu hồ sơ đã nộp trên DVC), tải tờ khai và thông báo của cơ quan Thuế.
+  1. **Doanh nghiệp → Sửa**: nhập **Tài khoản Thuế điện tử** (thường là `MST-QL`) và mật khẩu, bấm **Lưu doanh nghiệp**. Đây là tài khoản bạn dùng để đăng nhập dichvucong.gdt.gov.vn.
+  2. Mở **Tờ khai thuế**, bấm **Đăng nhập dịch vụ công**, nhập mã CAPTCHA đúng chữ thường/hoa như trong ảnh.
+  3. **Ngày nộp từ/đến** mặc định là tháng đầu của quý hiện tại (ví dụ quý 4 là 01/10 – 31/10). Chọn ngày bắt đầu thì ngày kết thúc tự về cuối tháng đó. Mỗi lần tra cứu tối đa 30 ngày.
+  4. Nhập **Mã xác nhận** trong ảnh cạnh nút tra cứu (mỗi lần tra cứu cần mã mới; bấm ↻ nếu khó đọc), bấm **Tra cứu hồ sơ**. Danh sách hiện mã hồ sơ, tờ khai, kỳ, lần nộp, ngày nộp và trạng thái của cổng.
+  5. Tích các hồ sơ cần lấy (không tích = tất cả), bấm **Tải tờ khai + thông báo** ngay sau khi tra cứu tháng đó (cổng chỉ cho tải hồ sơ của lượt tra cứu gần nhất). File nằm trong thư mục lưu, mục `MST\ToKhai\năm\mã hồ sơ`. Bấm **Mở thư mục** để xem.
+  6. **Xuất Excel** để có bảng trạng thái tờ khai.
 
   Nút **Mở dichvucong** mở trang đăng nhập dichvucong.gdt.gov.vn trên trình duyệt, khi cần thao tác trực tiếp trên cổng.
 
-  Một số tờ khai (ví dụ quyết toán TNCN 05/QTT) cổng không cho tải file; cột **Kết quả tải** sẽ ghi rõ. Tờ khai có sẵn trên máy thì dùng mục **Nhập tờ khai offline**.
+  Hồ sơ cổng không cho tải, cột **Kết quả tải** sẽ ghi rõ. Danh sách tra cứu từ bản 0.6.x (qua Thuế điện tử) vẫn hiển thị với nguồn "Thuế điện tử (bản cũ)"; muốn tải tệp thì tra cứu lại tháng đó. Tờ khai có sẵn trên máy thì dùng mục **Nhập tờ khai offline**.
 - **Báo cáo Excel**: xuất báo cáo 10 sheet từ các hóa đơn đã lưu trên máy (tổng hợp, chi tiết hàng hóa, theo thuế suất, hóa đơn điều chỉnh/thay thế, hóa đơn cần kiểm tra).
 - **Tích hợp MISA**: khai báo mã khách hàng, nhà cung cấp, vật tư và tài khoản để xuất file tham khảo. Chưa được xác nhận nhập thẳng vào MISA.
 - **Công việc đang chạy**: theo dõi các lượt nhập XML. Lượt bị gián đoạn có thể **Thử lại / tiếp tục**.

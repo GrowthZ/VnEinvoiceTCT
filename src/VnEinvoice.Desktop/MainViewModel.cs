@@ -148,7 +148,7 @@ public partial class MainViewModel(WorkspaceDatabase db, ExcelService excel, Job
     {
         // Danh sách tải từ cổng thuộc riêng doanh nghiệp trước đó; dừng lượt tìm kiếm đang chạy của doanh nghiệp cũ.
         search?.Cancel();
-        portalAll = []; portalScope = null; PortalElapsed = ""; ApplyPortalFilter(); OnPropertyChanged(nameof(PortalSessionText)); OnPropertyChanged(nameof(EtaxSessionText));
+        portalAll = []; portalScope = null; PortalElapsed = ""; ApplyPortalFilter(); OnPropertyChanged(nameof(PortalSessionText)); OnPropertyChanged(nameof(EtaxSessionText)); TaxCaptchaImage = null; TaxCaptchaAnswer = "";
         if (!IsBusy) _ = ReloadAccountAsync();
     }
     /// <summary>Lọc nhanh chỉ áp dụng khi bấm Tìm/Enter; xóa trống ô thì hiện lại tất cả.</summary>
