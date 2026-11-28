@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 — 28/11/2026 — Bản vá bảo mật
+
+- Nâng thư viện mã hóa System.Security.Cryptography.Pkcs (đi kèm PDFsharp) từ 8.0.1 lên 10.0.15, vá hai lỗ hổng đã công bố (GHSA-846f-f764-76mx, GHSA-2fmv-rv2c-59x7). Chức năng không đổi.
+- Bản đầu tiên phát hành qua tự động cập nhật: máy đã cài 0.6.0 nhận bản này mà không phải tải lại Setup.
+
 ## 0.6.0 — 28/11/2026 — Tự động cập nhật
 
 - Cài đặt một lần bằng `VnEinvoiceManagerApp-win-Setup.exe` (không cần quyền quản trị, tạo lối tắt Desktop và Start Menu). Từ bản này, phần mềm tự kiểm tra bản mới mỗi lần mở và tải ngầm phần thay đổi.

@@ -1,6 +1,6 @@
 # VN E-Invoice Manager — Hướng dẫn cài đặt và sử dụng
 
-Phiên bản 0.6.0 (28/11/2026) • Windows 10/11 (64-bit)
+Phiên bản 0.6.1 (28/11/2026) • Windows 10/11 (64-bit)
 
 VN E-Invoice Manager giúp kế toán quản lý hóa đơn điện tử của nhiều doanh nghiệp trên cùng một máy:
 - tra cứu danh sách hóa đơn mua vào, bán ra trên cổng hóa đơn điện tử của cơ quan Thuế (hoadondientu.gdt.gov.vn);
