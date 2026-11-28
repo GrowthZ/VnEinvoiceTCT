@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 — 28/11/2026 — Tự động cập nhật
+
+- Cài đặt một lần bằng `VnEinvoiceManagerApp-win-Setup.exe` (không cần quyền quản trị, tạo lối tắt Desktop và Start Menu). Từ bản này, phần mềm tự kiểm tra bản mới mỗi lần mở và tải ngầm phần thay đổi.
+- Tải xong, nút **Cập nhật lên x.y.z** hiện ở thanh trạng thái để khởi động lại ngay. Không bấm thì bản mới được cài khi đóng phần mềm.
+- Dữ liệu (database, hóa đơn, tờ khai, cấu hình) vẫn ở `%LocalAppData%\VnEinvoiceManager`, tách khỏi thư mục cài đặt: cập nhật hay gỡ cài đặt không xóa dữ liệu. Ai đang dùng bản giải nén từ zip chỉ cần chạy Setup một lần.
+- Không có mạng hoặc không kết nối được GitHub thì phần mềm vẫn chạy bình thường và thử lại ở lần mở sau.
+- Thanh bên hiện số phiên bản đang dùng.
+
 ## 0.5.0 — 28/11/2026 — PDF gốc từ nhà cung cấp hóa đơn
 
 - Nút **PDF gốc NCC** ở "Tải hóa đơn cổng Thuế" và "Hóa đơn điện tử". App đọc MST nhà cung cấp (MSTTCGP) và mã tra cứu ngay trong hóa đơn, mở trang tra cứu của nhà cung cấp trong cửa sổ trình duyệt nhúng (WebView2), tự điền MST người bán và mã, rồi lưu PDF bản thể hiện gốc khi trang trả về.

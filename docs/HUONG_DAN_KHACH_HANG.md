@@ -1,6 +1,6 @@
 # VN E-Invoice Manager — Hướng dẫn cài đặt và sử dụng
 
-Phiên bản 0.5.0 (28/11/2026) • Windows 10/11 (64-bit)
+Phiên bản 0.6.0 (28/11/2026) • Windows 10/11 (64-bit)
 
 VN E-Invoice Manager giúp kế toán quản lý hóa đơn điện tử của nhiều doanh nghiệp trên cùng một máy:
 - tra cứu danh sách hóa đơn mua vào, bán ra trên cổng hóa đơn điện tử của cơ quan Thuế (hoadondientu.gdt.gov.vn);
@@ -26,25 +26,25 @@ VN E-Invoice Manager giúp kế toán quản lý hóa đơn điện tử của n
 
 ## 2. Cài đặt
 
-1. Giải nén toàn bộ file ZIP nhận được vào một thư mục cố định, ví dụ `C:\VnEinvoice`.
-   - Không mở phần mềm ngay bên trong file ZIP.
-   - Không tách riêng file `.exe` ra khỏi thư mục: phần mềm cần đủ các file đi kèm.
-2. Mở thư mục vừa giải nén, chạy **`VnEinvoice.Desktop.exe`**.
-3. Nếu Windows hiện cảnh báo "Windows protected your PC" (SmartScreen), bấm **More info → Run anyway**. Chỉ làm vậy khi file nhận trực tiếp từ đơn vị cung cấp phần mềm.
+1. Tải và chạy **`VnEinvoiceManagerApp-win-Setup.exe`** (đơn vị cung cấp phần mềm gửi link). Không cần quyền quản trị; phần mềm cài cho tài khoản Windows đang dùng và tạo lối tắt **VN E-Invoice Manager** trên Desktop và Start Menu.
+2. Nếu Windows hiện cảnh báo "Windows protected your PC" (SmartScreen), bấm **More info → Run anyway**. Chỉ làm vậy khi file nhận trực tiếp từ đơn vị cung cấp phần mềm.
+3. Cài xong, mở phần mềm bằng lối tắt **VN E-Invoice Manager**.
 4. Màn hình **Đăng nhập phần mềm** hiện ra: nhập tài khoản được cấp rồi bấm **Đăng nhập**. Phần mềm nhớ tên đăng nhập; mỗi lần mở chỉ cần nhập mật khẩu. Bước này cần Internet.
-5. Để lần sau mở nhanh, tạo lối tắt ra màn hình: chuột phải `VnEinvoice.Desktop.exe` → **Gửi tới → Desktop (tạo lối tắt)**. Trên Windows 11, chọn **Hiện thêm tùy chọn** trước.
 
 Lưu ý:
 - Mỗi tài khoản Windows chỉ mở được **một cửa sổ** phần mềm. Nếu thấy thông báo "Phần mềm đã mở", hãy tìm cửa sổ đang chạy trên thanh taskbar.
-- Dữ liệu (danh sách doanh nghiệp, hóa đơn đã tải, cài đặt) được lưu tại `%LOCALAPPDATA%\VnEinvoiceManager`, **không** nằm trong thư mục cài đặt.
+- Dữ liệu (danh sách doanh nghiệp, hóa đơn đã tải, cài đặt) được lưu tại `%LOCALAPPDATA%\VnEinvoiceManager`, **không** nằm trong thư mục cài đặt. Cập nhật hay gỡ cài đặt không xóa dữ liệu này.
+- Đang dùng bản giải nén từ file ZIP (0.5.0 trở về trước): chạy Setup một lần như trên, dữ liệu cũ được dùng lại. Sau đó có thể xóa thư mục giải nén cũ.
+- Gỡ cài đặt: **Settings → Apps → Installed apps → VN E-Invoice Manager → Uninstall**.
 
 ### Cập nhật lên phiên bản mới
 
-1. Đóng phần mềm.
-2. Giải nén bản mới vào một thư mục mới, hoặc chép đè lên thư mục cũ.
-3. Mở `VnEinvoice.Desktop.exe` của bản mới.
+Phần mềm tự cập nhật, bạn không phải tải hay cài lại:
+1. Mỗi lần mở, phần mềm kiểm tra bản mới và tải ngầm phần thay đổi (thường chỉ vài MB) trong lúc bạn làm việc.
+2. Tải xong, thanh trạng thái phía dưới hiện nút **Cập nhật lên x.y.z**. Bấm để khởi động lại ngay với bản mới.
+3. Không bấm cũng được: bản mới được cài khi bạn đóng phần mềm, lần mở sau là bản mới.
 
-Dữ liệu cũ được giữ nguyên và dùng lại tự động. Sau khi đã mở bản mới, không quay lại dùng bản cũ hơn được (bản cũ báo "Database được tạo bởi phiên bản phần mềm mới hơn").
+Phiên bản đang dùng hiện ở góc dưới thanh bên trái. Không có mạng thì phần mềm vẫn chạy bình thường và thử lại ở lần mở sau. Dữ liệu cũ được giữ nguyên và dùng lại tự động. Sau khi đã mở bản mới, không quay lại dùng bản cũ hơn được (bản cũ báo "Database được tạo bởi phiên bản phần mềm mới hơn").
 
 ---
 
@@ -269,7 +269,8 @@ Không đặt dữ liệu phần mềm trên ổ mạng dùng chung cho nhiều 
 | Thông báo "Phần mềm đã mở" | Phần mềm đang chạy sẵn. Tìm cửa sổ trên thanh taskbar. |
 | "Không kết nối được máy chủ đăng nhập" | Kiểm tra Internet rồi bấm **Đăng nhập** lại. |
 | "Sai tên đăng nhập hoặc mật khẩu" / "Tài khoản đã hết hạn" khi mở phần mềm | Liên hệ đơn vị cung cấp phần mềm. Nhập sai 5 lần thì phải chờ 15 phút mới thử lại được. |
-| Windows chặn không cho mở | Bấm **More info → Run anyway**. Nếu phần mềm diệt virus cách ly file, thêm thư mục cài đặt vào danh sách tin cậy rồi giải nén lại. |
+| Windows chặn không cho mở | Bấm **More info → Run anyway**. Nếu phần mềm diệt virus cách ly file, thêm `%LOCALAPPDATA%\VnEinvoiceManagerApp` vào danh sách tin cậy rồi chạy lại Setup. |
+| Không thấy nút **Cập nhật lên…** dù đã có bản mới | Mạng chặn GitHub, hoặc phần mềm đang chạy từ thư mục giải nén ZIP chứ không phải bản cài bằng Setup. Mở lại phần mềm khi có mạng; nếu vẫn không được, tải Setup mới nhất và chạy lại (dữ liệu được giữ nguyên). |
 | Nhập CAPTCHA sai liên tục | Bấm **Làm mới** lấy ảnh mới và gõ tay; không dùng mã đang hiện trên trình duyệt. |
 | "Đăng nhập chưa thành công…" | Thử đăng nhập trên hoadondientu.gdt.gov.vn bằng cùng mật khẩu. Nếu đã đổi mật khẩu, cập nhật ở **Doanh nghiệp → Sửa**. |
 | Tìm kiếm chậm, hoặc báo "CHƯA ĐỦ" | Cổng Thuế đang quá tải. Tìm kiếm lại sau ít phút, chọn kỳ ngắn hơn, hoặc chọn **Loại HĐ = HĐ điện tử** nếu doanh nghiệp không có hóa đơn máy tính tiền. |

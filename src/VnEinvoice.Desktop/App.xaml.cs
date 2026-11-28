@@ -11,6 +11,7 @@ public partial class App : System.Windows.Application
 {
     private IHost? host;
     private Mutex? instanceMutex;
+    private AppUpdater? updater;
     public App()
     {
         // Ngày luôn dd/MM/yyyy dù Windows để vùng nào (máy en-US từng hiện 10/13/2026): DatePicker đọc CurrentCulture của luồng giao diện.
@@ -25,6 +26,8 @@ public partial class App : System.Windows.Application
         instanceMutex = new Mutex(true, "Local\\VnEinvoiceManager-" + Environment.UserName, out var created);
         if (!created) { MessageBox.Show("Phần mềm đã mở. Vui lòng sử dụng cửa sổ hiện tại."); Shutdown(); return; }
         FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(System.Windows.Markup.XmlLanguage.GetLanguage("vi-VN")));
+        updater = new AppUpdater();
+        var update = Task.Run(updater.PrepareAsync); // Tải bản mới chạy nền trong lúc người dùng đăng nhập
         try
         {
             var settings = AppSettings.Load();
@@ -50,7 +53,9 @@ public partial class App : System.Windows.Application
             await host.Services.GetRequiredService<JobRunner>().RecoverAsync();
             MainWindow = host.Services.GetRequiredService<MainWindow>();
             MainWindow.Show();
-            await host.Services.GetRequiredService<MainViewModel>().InitializeAsync();
+            var main = host.Services.GetRequiredService<MainViewModel>();
+            await main.InitializeAsync();
+            main.UpdateReady(await update, updater.RestartNow);
         }
         catch (Exception ex)
         {
@@ -59,7 +64,7 @@ public partial class App : System.Windows.Application
             Shutdown(1);
         }
     }
-    protected override void OnExit(ExitEventArgs e) { host?.Dispose(); instanceMutex?.Dispose(); base.OnExit(e); }
+    protected override void OnExit(ExitEventArgs e) { host?.Dispose(); instanceMutex?.Dispose(); updater?.ApplyOnExit(); base.OnExit(e); }
 }
 public static class ErrorLog
 {

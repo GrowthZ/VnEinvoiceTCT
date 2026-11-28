@@ -2,7 +2,11 @@
 
 ## Khởi chạy
 
-Mở `publish/win-x64/VnEinvoice.Desktop.exe`. Giữ cả thư mục publish; bản self-contained không cần cài .NET hay SQL Server. Windows 10/11 x64, một tài khoản Windows, một tiến trình ứng dụng tại một thời điểm.
+Cài bằng `VnEinvoiceManagerApp-win-Setup.exe` (trang Releases của https://github.com/GrowthZ/VnEinvoiceTCT), hoặc chạy thẳng `publish/win-x64/VnEinvoice.Desktop.exe` khi phát triển. Bản self-contained không cần cài .NET hay SQL Server. Windows 10/11 x64, một tài khoản Windows, một tiến trình ứng dụng tại một thời điểm.
+
+Bản cài bằng Setup (thư mục `%LOCALAPPDATA%/VnEinvoiceManagerApp`) tự kiểm tra GitHub Releases mỗi lần mở, tải ngầm bản mới và cài khi người dùng bấm **Cập nhật lên x.y.z** hoặc khi đóng app. Bản chạy từ thư mục publish/zip không tự cập nhật. Biến môi trường `VNEINVOICE_UPDATE_SOURCE` (thư mục hoặc URL) thay nguồn cập nhật, dùng để thử.
+
+Phát hành bản mới: tăng `Version` trong `Directory.Build.props`, thêm mục `## x.y.z — …` vào `CHANGELOG.md` (làm ghi chú phát hành), commit, rồi chạy `.\release.ps1`. Script build, test, đóng gói Velopack (gói delta so với bản trước) và đăng release `vx.y.z` lên GitHub bằng tài khoản `gh` đang đăng nhập. `.\release.ps1 -LocalFeed <thư mục>` chỉ đóng gói vào thư mục để thử vòng cập nhật.
 
 Lần đầu, ứng dụng tự tạo `%LOCALAPPDATA%/VnEinvoiceManager/workspace.db`. Không đưa database đang hoạt động lên thư mục mạng dùng chung.
 
