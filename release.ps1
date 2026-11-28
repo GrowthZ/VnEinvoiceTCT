@@ -52,7 +52,7 @@ if (!$LocalFeed) {
     if ($LASTEXITCODE -ne 0) { throw 'Downloading the previous release failed.' }
 }
 
-& $vpk pack -u $packId -v $version -r win-x64 -p 'publish/win-x64' -e 'VnEinvoice.Desktop.exe' --packTitle 'VN E-Invoice Manager' --packAuthors 'VN E-Invoice' --releaseNotes $notes -o $output
+& $vpk pack -u $packId -v $version -r win-x64 -p 'publish/win-x64' -e 'VnEinvoice.Desktop.exe' --packTitle 'VN E-Invoice Manager' --icon 'src/VnEinvoice.Desktop/app.ico' --splashImage 'assets/brand/logo-256.png' --packAuthors 'VN E-Invoice' --releaseNotes $notes -o $output
 if ($LASTEXITCODE -ne 0) { throw 'vpk pack failed.' }
 
 if (!$LocalFeed) {
