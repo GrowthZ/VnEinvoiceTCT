@@ -73,7 +73,7 @@ public partial class PortalInvoiceRow(InvoiceMetadata invoice) : ObservableObjec
 public partial class MainViewModel(WorkspaceDatabase db, ExcelService excel, JobRunner jobs, AppSettings settings, GdtPortalRuntime portalRuntime) : ObservableObject
 {
     private readonly GdtInvoicePortalAdapter portalAdapter = new(portalRuntime);
-    public string[] Modules { get; } = ["Tổng quan", "Doanh nghiệp", "Tải hóa đơn cổng Thuế", "Hóa đơn điện tử","Nhập XML Offline", "Tờ khai thuế", "Báo cáo Excel", "Tích hợp MISA", "Công việc đang chạy", "Cài đặt"];
+    public string[] Modules { get; } = ["Tổng quan", "Doanh nghiệp", "Tải hóa đơn cổng Thuế", "Hóa đơn điện tử","Nhập XML Offline", "Tờ khai thuế", "Báo cáo Excel", "Tích hợp MISA", "Công việc đang chạy", "Cài đặt", "Hướng dẫn"];
     public string[] Directions { get; } = ["Tất cả", "Đầu vào", "Đầu ra"];
     public string[] Statuses { get; } = ["Tất cả", "Chưa xác minh", "Gốc", "Điều chỉnh", "Thay thế/liên quan", "Đã hủy"];
     public ObservableCollection<AccountProfile> Accounts { get; } = [];
@@ -143,6 +143,8 @@ public partial class MainViewModel(WorkspaceDatabase db, ExcelService excel, Job
     public string CompanyCount => Accounts.Count.ToString();
     partial void OnIsBusyChanged(bool value) { OnPropertyChanged(nameof(Idle)); OnPropertyChanged(nameof(Working)); }
     partial void OnModuleIndexChanged(int value) => OnPropertyChanged(nameof(ModuleTitle));
+    /// <summary>Nút "Mở trang …" ở trang Hướng dẫn: chuyển tới module theo chỉ số trong <see cref="Modules"/>.</summary>
+    [RelayCommand] private void GoToModule(string index) => ModuleIndex = int.Parse(index, System.Globalization.CultureInfo.InvariantCulture);
     partial void OnCompanySearchChanged(string value) => FilterCompanies();
     partial void OnSelectedAccountChanged(AccountProfile? value)
     {

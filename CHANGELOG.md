@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1 — 02/12/2026 — Trang Hướng dẫn
+
+- Mục **Hướng dẫn** mới ở cuối thanh bên: các bước tải hóa đơn từ cổng Thuế (thêm doanh nghiệp, đăng nhập, tìm kiếm, lọc, tải chi tiết và xuất) và tải tờ khai từ dịch vụ công (tài khoản Thuế điện tử, đăng nhập, tra cứu hồ sơ, tải tờ khai + thông báo), kèm lưu ý về CAPTCHA, báo "CHƯA ĐỦ" và cách gửi lỗi.
+- Nút **Mở trang Tải hóa đơn cổng Thuế ›** và **Mở trang Tờ khai thuế ›** chuyển thẳng tới trang làm việc.
+
 ## 0.7.0 — 28/11/2026 — Tờ khai thuế qua "Tra cứu hồ sơ đã nộp" của dịch vụ công
 
 - Trang **Tờ khai thuế** lấy danh sách từ mục **Tra cứu hồ sơ đã nộp trên DVC** của dichvucong.gdt.gov.vn, không còn chuyển sang thuedientu.gdt.gov.vn. Danh sách gồm mọi hồ sơ đã nộp trên dịch vụ công (tờ khai, văn bản đề nghị gia hạn…), có mã hồ sơ, tờ khai, kỳ, lần nộp, ngày nộp và trạng thái của cổng.

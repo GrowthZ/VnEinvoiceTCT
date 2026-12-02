@@ -232,6 +232,7 @@ Muốn đổi nơi lưu: vào **Cài đặt → Thư mục lưu tài liệu mớ
 - **Tích hợp MISA**: khai báo mã khách hàng, nhà cung cấp, vật tư và tài khoản để xuất file tham khảo. Chưa được xác nhận nhập thẳng vào MISA.
 - **Công việc đang chạy**: theo dõi các lượt nhập XML. Lượt bị gián đoạn có thể **Thử lại / tiếp tục**.
 - **Cài đặt**: thư mục lưu, sao lưu và khôi phục dữ liệu, ghép nhiều PDF thành một file.
+- **Hướng dẫn**: tóm tắt ngay trong phần mềm các bước tải hóa đơn cổng Thuế và tải tờ khai từ dịch vụ công, kèm nút mở thẳng trang làm việc tương ứng.
 
 ---
 
