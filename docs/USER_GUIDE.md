@@ -44,7 +44,7 @@ Lần đầu, ứng dụng tự tạo `%LOCALAPPDATA%/VnEinvoiceManager/workspac
 6. **Xuất PDF**: tích các hóa đơn cần xuất (**Chọn tất cả** = tất cả dòng đang hiển thị; không tích dòng nào thì phần mềm hỏi xuất toàn bộ), bấm **Xuất PDF** và chọn nơi lưu; PDF được gom vào thư mục con mang tên công ty (vd `Tài liệuCÔNG TY …`), nơi lưu được nhớ cho lần sau. Kết hợp bộ lọc Trạng thái + **Chọn tất cả** để xuất riêng hóa đơn điều chỉnh/thay thế. PDF còn thiếu được tạo trước (chỉ gọi API chi tiết, không tải XML); file đã có trong thư mục đích không bị ghi đè. Xuất xong (PDF hoặc Excel), phần mềm hỏi có mở thư mục vừa xuất không.
 7. Chuột phải một dòng: **Xem hóa đơn (PDF)** (tự tải nếu chưa có; nhấp đúp cũng vậy), **Tải XML + PDF hóa đơn này**, **Mở XML**, **Mở thư mục chứa**. Máy không có Edge: phần mềm lưu bản HTML cùng mẫu, mở và In → Lưu PDF.
 
-File lưu ở `Thư mục lưu/<MST>/<năm>/<tháng>/<Incoming|Outgoing>/XML` và `.../PDF/<MST người bán>_<mẫu số><ký hiệu>_<số>.pdf` (có MST người bán vì hóa đơn mua vào của các nhà cung cấp khác nhau có thể trùng ký hiệu/số). Hóa đơn đã tải xuất hiện ở **Hóa đơn điện tử** và **Báo cáo Excel**. XML phần mềm chưa đọc được (vd ngoại tệ) vẫn được lưu nguyên bản, trạng thái ghi rõ lý do. Phiên đăng nhập chỉ giữ trong RAM theo từng doanh nghiệp khi ứng dụng mở; đổi doanh nghiệp sẽ xóa danh sách đang hiển thị.
+File lưu ở `Thư mục lưu/<MST>/<năm>/<tháng>/<Incoming|Outgoing>/XML` và `.../PDF/<MST người bán>_<mẫu số><ký hiệu>_<số>.pdf` (có MST người bán vì hóa đơn mua vào của các nhà cung cấp khác nhau có thể trùng ký hiệu/số). Hóa đơn đã tải xuất hiện ở **Hóa đơn điện tử** và **Báo cáo Excel**. XML phần mềm chưa đọc được (vd ngoại tệ) vẫn được lưu nguyên bản, trạng thái ghi rõ lý do. Phiên đăng nhập HĐĐT được giữ theo từng doanh nghiệp, kể cả khi đóng rồi mở lại ứng dụng, tới khi token hết hạn hoặc cổng từ chối; đổi doanh nghiệp sẽ xóa danh sách đang hiển thị.
 
 **Tải file mẫu** tạo workbook có ba cột `MST`, `TenDoanhNghiep`, `DiaChi`. Trong Excel, định dạng cột MST là **Text** trước khi nhập để giữ số 0 đầu. Không đưa mật khẩu vào workbook.
 
@@ -92,7 +92,7 @@ Trạng thái là chữ nguyên văn của cổng lúc tra cứu (cột Nguồn)
 
 ## Bảo mật, backup và restore
 
-Mật khẩu nhập bằng PasswordBox, lưu dưới dạng DPAPI CurrentUser. Để trống giữ nguyên mật khẩu; tùy chọn xóa mật khẩu xóa cả hai portal. Không export mật khẩu, không lưu token/cookie. DPAPI không bảo vệ trước phần mềm độc hại chạy cùng tài khoản Windows.
+Mật khẩu nhập bằng PasswordBox, lưu dưới dạng DPAPI CurrentUser. Để trống giữ nguyên mật khẩu; tùy chọn xóa mật khẩu xóa cả hai portal. Không export mật khẩu, không lưu cookie. Token HĐĐT lưu trong `%LOCALAPPDATA%VnEinvoiceManagersessions.dat` (DPAPI CurrentUser), chỉ tới khi hết hạn. DPAPI không bảo vệ trước phần mềm độc hại chạy cùng tài khoản Windows.
 
 **Sao lưu đầy đủ:** (1) dùng **Sao lưu database** trong Cài đặt, (2) sao chép cả thư mục tài liệu và `settings.json`, (3) giữ backup tại nơi được bảo vệ. Sao lưu SQLite dùng API backup để xử lý WAL an toàn. Không chỉ copy `workspace.db` đang mở.
 

@@ -93,7 +93,7 @@ Doanh nghiệp đang làm việc được chọn ở ô góc trên bên phải c
    - Nhập sai: phần mềm tự lấy ảnh mới, bạn nhập lại.
 3. Đăng nhập thành công thì dòng trạng thái chuyển thành **● Đã đăng nhập HĐĐT**.
 
-Phiên đăng nhập được giữ trong lúc phần mềm còn mở. Đóng phần mềm rồi mở lại thì cần đăng nhập lại. Nếu phiên hết hạn khi đang làm việc, hộp thoại CAPTCHA tự hiện; nhập mã xong phần mềm làm tiếp.
+Phiên đăng nhập được giữ cả khi đóng rồi mở lại phần mềm, tới khi cổng Thuế cho hết hạn: mở lại trong thời gian đó thì không phải nhập CAPTCHA đăng nhập. Phiên chỉ dùng được trên đúng tài khoản Windows đã đăng nhập. Nếu phiên hết hạn khi đang làm việc, hộp thoại CAPTCHA tự hiện; nhập mã xong phần mềm làm tiếp.
 
 ---
 

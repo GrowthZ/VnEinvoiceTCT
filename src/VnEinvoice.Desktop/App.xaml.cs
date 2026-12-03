@@ -3,6 +3,7 @@ using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using VnEinvoice.Application;
+using VnEinvoice.Core.Security;
 using VnEinvoice.Infrastructure;
 
 namespace VnEinvoice.Desktop;
@@ -40,7 +41,7 @@ public partial class App : System.Windows.Application
             host = Host.CreateDefaultBuilder().ConfigureServices(services =>
             {
                 services.AddSingleton(settings);
-                services.AddSingleton(s => new GdtPortalRuntime(s.GetRequiredService<AppSettings>()));
+                services.AddSingleton(s => new GdtPortalRuntime(s.GetRequiredService<AppSettings>(), sessionStore: new(Path.Combine(AppSettings.DataRoot, "sessions.dat"), WindowsCredentialProtector.Protect, WindowsCredentialProtector.Unprotect)));
                 services.AddSingleton(new WorkspaceDatabase(AppSettings.DataRoot));
                 services.AddSingleton<IWorkspaceStore>(s => s.GetRequiredService<WorkspaceDatabase>());
                 services.AddSingleton<IXmlInvoiceParser, XmlInvoiceParserService>();

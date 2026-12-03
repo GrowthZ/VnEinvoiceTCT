@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2 — 03/12/2026 — Giữ phiên đăng nhập HĐĐT khi mở lại phần mềm
+
+- Đóng rồi mở lại phần mềm không phải nhập lại CAPTCHA đăng nhập cổng Thuế khi phiên của doanh nghiệp còn hạn (theo hạn của cổng; không đọc được hạn thì giữ 12 giờ). Dòng trạng thái hiện **● Đã đăng nhập HĐĐT** ngay khi mở.
+- Phiên được mã hóa bằng tài khoản Windows (như mật khẩu đã lưu) trong tệp `sessions.dat` riêng, không nằm trong bản sao lưu database. Cổng từ chối phiên, hủy đăng nhập hoặc xóa doanh nghiệp thì phiên bị xóa; khi đó hộp thoại CAPTCHA hiện như trước.
+- CAPTCHA tra cứu HĐ máy tính tiền và đăng nhập dịch vụ công không đổi.
+
 ## 0.7.1 — 02/12/2026 — Trang Hướng dẫn
 
 - Mục **Hướng dẫn** mới ở cuối thanh bên: các bước tải hóa đơn từ cổng Thuế (thêm doanh nghiệp, đăng nhập, tìm kiếm, lọc, tải chi tiết và xuất) và tải tờ khai từ dịch vụ công (tài khoản Thuế điện tử, đăng nhập, tra cứu hồ sơ, tải tờ khai + thông báo), kèm lưu ý về CAPTCHA, báo "CHƯA ĐỦ" và cách gửi lỗi.

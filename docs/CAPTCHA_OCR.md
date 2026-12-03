@@ -8,7 +8,7 @@ Bản source cập nhật chỉ tự điền mã khi điểm confidence của OC
 
 Sau khi đăng nhập thành công và bấm **Lưu thông tin**, phiên được giữ trong RAM theo doanh nghiệp trong thời gian ứng dụng mở. Chọn doanh nghiệp tại thanh trên cùng, vào **Doanh nghiệp → Dùng lại phiên HĐĐT**. Ứng dụng kiểm tra hồ sơ bằng token hiện tại; không gọi endpoint CAPTCHA hay gửi lại mật khẩu.
 
-Nếu chưa có phiên, phiên đã hết hạn hoặc cổng trả 401, ứng dụng yêu cầu xác thực lại qua **Đăng nhập nhanh HĐĐT**. Khi đóng ứng dụng, phiên bị xóa; lần mở sau cần đăng nhập mới. Tính năng này không cung cấp đăng nhập mới bỏ qua CAPTCHA do cổng yêu cầu và không lấy cookie/token từ trình duyệt của người dùng.
+Nếu chưa có phiên, phiên đã hết hạn hoặc cổng trả 401, ứng dụng yêu cầu xác thực lại qua **Đăng nhập nhanh HĐĐT**. Từ 0.7.2, token HĐĐT được giữ qua các lần mở ứng dụng trong `sessions.dat` (DPAPI CurrentUser, tệp riêng ngoài database), tới hạn `exp` trong JWT (không đọc được hạn thì 12 giờ). Cổng trả 401, người dùng hủy đăng nhập hoặc xóa doanh nghiệp thì phiên bị xóa khỏi tệp. Tính năng này không cung cấp đăng nhập mới bỏ qua CAPTCHA do cổng yêu cầu và không lấy cookie/token từ trình duyệt của người dùng.
 
 ## Thành phần
 

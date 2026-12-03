@@ -166,7 +166,7 @@ Yêu cầu bảo mật:
 - PasswordBox không lưu plain text trong SQLite.
 - Sử dụng WindowsCredentialProtector hiện có.
 - Không xuất mật khẩu sang Excel.
-- Không lưu token/cookie lâu dài.
+- Không lưu cookie. Token HĐĐT được giữ qua các lần mở phần mềm tới khi hết hạn (tệp `sessions.dat` riêng, mã hóa DPAPI CurrentUser, không theo bản sao lưu) và bị xóa khi cổng từ chối, khi đăng xuất hoặc xóa doanh nghiệp.
 - Giữ phiên HTTP tách biệt theo doanh nghiệp và portal.
 
 Excel Import cần:

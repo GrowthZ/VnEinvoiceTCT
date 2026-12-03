@@ -28,7 +28,9 @@ public sealed class GdtPortalRuntime : IDisposable
     public AuthenticatedHttpClient CashRegisterClient { get; }
     /// <summary>Số request song song tối đa mỗi MST (settings.json: PortalConcurrency).</summary>
     public int Concurrency { get; }
-    public GdtPortalRuntime(AppSettings settings, Func<CookieContainer, HttpMessageHandler>? handlerFactory = null)
+    private readonly PortalSessionStore? sessionStore;
+    /// <param name="sessionStore">Giữ phiên HĐĐT qua các lần mở phần mềm; null (test) thì phiên chỉ sống trong RAM.</param>
+    public GdtPortalRuntime(AppSettings settings, Func<CookieContainer, HttpMessageHandler>? handlerFactory = null, PortalSessionStore? sessionStore = null)
     {
         // Song song trong cùng MST: đo 13/10/2026 gửi 4 request cùng lúc thì cổng trả 429, nên mặc định 2 (settings.json: PortalConcurrency).
         // Gặp 429/503 thì Limiter tự giãn khoảng cách giữa các request, thành công thì thu hẹp dần.
@@ -38,6 +40,7 @@ public sealed class GdtPortalRuntime : IDisposable
         Client = new(Http, Sessions, new(Sessions, new GdtAuthenticationService()), Limiter, new(), Circuit, TimeSpan.FromSeconds(65));
         CashRegisterClient = new(Http, Sessions, new(Sessions, new GdtAuthenticationService()), Limiter, new(maxRetries: 2, baseDelay: TimeSpan.FromMilliseconds(500)), new(), TimeSpan.FromSeconds(20));
         Sessions.LoggedOut += key => { if (key.PortalId == TaxPortalKind.EInvoice) Http.ClearSession(key.AccountId); };
+        this.sessionStore = sessionStore; sessionStore?.Attach(Sessions);
     }
-    public void Dispose() { Sessions.Dispose(); Http.Dispose(); }
+    public void Dispose() { sessionStore?.Detach(); Sessions.Dispose(); Http.Dispose(); }
 }
