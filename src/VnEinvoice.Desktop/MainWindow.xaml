@@ -133,7 +133,7 @@
       <TextBlock Style="{StaticResource GuideStep}">• Nhập <Bold>Mật khẩu HĐĐT</Bold> (mật khẩu đăng nhập hoadondientu.gdt.gov.vn), bấm <Bold>Lưu doanh nghiệp</Bold>. Đổi mật khẩu trên cổng thì vào <Bold>Sửa</Bold> để cập nhật.</TextBlock>
       <TextBlock Text="Bước 2 — Đăng nhập cổng Thuế" Style="{StaticResource GuideStepTitle}"/>
       <TextBlock Style="{StaticResource GuideStep}">• Ở trang <Bold>Tải hóa đơn cổng Thuế</Bold>, chọn doanh nghiệp tại <Bold>Tài khoản đang chọn</Bold>, bấm <Bold>Đăng nhập</Bold>.</TextBlock>
-      <TextBlock Style="{StaticResource GuideStep}">• Phần mềm điền sẵn mã CAPTCHA gợi ý: kiểm tra lại cho khớp ảnh rồi bấm <Bold>Xác nhận</Bold>. Thành công thì hiện <Bold>● Đã đăng nhập HĐĐT</Bold>.</TextBlock>
+      <TextBlock Style="{StaticResource GuideStep}">• Phần mềm tự điền mã CAPTCHA: bấm <Bold>Xác nhận</Bold> (mã trống thì gõ tay theo ảnh). Thành công thì hiện <Bold>● Đã đăng nhập HĐĐT</Bold>.</TextBlock>
       <TextBlock Text="Bước 3 — Tìm kiếm danh sách" Style="{StaticResource GuideStepTitle}"/>
       <TextBlock Style="{StaticResource GuideStep}">• Chọn <Bold>Kỳ</Bold> (mặc định Quý trước) hoặc sửa ngày <Bold>Từ – Đến</Bold>; chọn <Bold>Mua vào / Bán ra / Cả hai</Bold> và <Bold>Loại HĐ</Bold>, rồi bấm <Bold>Tìm kiếm</Bold>.</TextBlock>
       <TextBlock Style="{StaticResource GuideStep}">• Kết quả hiện dần, tháng gần nhất trước. Chờ thanh dưới cùng báo <Bold>Đã tải đủ</Bold> rồi mới đối chiếu hoặc kê khai.</TextBlock>

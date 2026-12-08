@@ -75,21 +75,53 @@ public sealed class CaptchaOcrTests
         await completion.Task.WaitAsync(TimeSpan.FromSeconds(15));
     }
 
+    [Fact]
+    public async Task RefreshCaptcha_PortalSvg_FillsSolvedTextWithoutOcr()
+    {
+        var svg = SvgCaptchaSolverTests.Samples().First();
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var portal = new FakePortal((string)svg[1]);
+                var account = new AccountProfile { TaxCode = "0100000001", BusinessName = "Synthetic company", Credentials = [new() { Portal = TaxPortalKind.EInvoice, EncryptedPassword = "synthetic-ciphertext" }] };
+                var ocr = new FakeOcr("WRONG1", false, 1f);
+                using var vm = new CaptchaLoginViewModel(portal, account, ocr);
+
+                vm.RefreshCaptchaCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+
+                Assert.Equal((string)svg[0], vm.CaptchaAnswer);
+                Assert.Equal(0, ocr.Calls);
+                Assert.Equal(0, portal.LoginCalls);
+                Assert.True(vm.LoginCommand.CanExecute(null));
+                completion.SetResult();
+            }
+            catch (Exception ex) { completion.SetException(ex); }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
+        thread.Start();
+        await completion.Task.WaitAsync(TimeSpan.FromSeconds(15));
+    }
+
     private sealed class FakeOcr(string text, bool fail, float confidence) : ICaptchaOcrService
     {
+        public int Calls { get; private set; }
         public Task<CaptchaOcrResult> RecognizeAsync(byte[] png, CancellationToken ct)
         {
+            Calls++;
             Assert.NotEmpty(png);
             return fail ? Task.FromException<CaptchaOcrResult>(new DllNotFoundException("Synthetic missing OCR runtime"))
                 : Task.FromResult(new CaptchaOcrResult(text, confidence));
         }
     }
 
-    private sealed class FakePortal : ICompanyLoginPortal
+    private sealed class FakePortal(string svg = "<svg viewBox=\"0,0,200,40\"><path d=\"M10 10 L30 10 L30 30 Z\" fill=\"#000\"/></svg>") : ICompanyLoginPortal
     {
         public int LoginCalls { get; private set; }
         public Task<CompanyLoginCaptcha> GetCaptchaAsync(CancellationToken ct) => Task.FromResult(
-            new CompanyLoginCaptcha("synthetic-key", "<svg viewBox=\"0,0,200,40\"><path d=\"M10 10 L30 10 L30 30 Z\" fill=\"#000\"/></svg>"));
+            new CompanyLoginCaptcha("synthetic-key", svg));
         public Task<PortalCompanyProfile> LoginAsync(string username, string password, string captchaKey, string captchaAnswer, CancellationToken ct)
         {
             LoginCalls++;

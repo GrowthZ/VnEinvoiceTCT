@@ -1,5 +1,17 @@
 # Gợi ý CAPTCHA bằng OCR cục bộ
 
+## Đọc trực tiếp SVG (từ 0.7.3)
+
+CAPTCHA của hoadondientu là SVG: 6 path có `fill` (mỗi path một ký tự, thứ tự x ngẫu nhiên) và 2 path nhiễu `fill="none"`. Dãy chữ lệnh (M/L/Q/Z) của mỗi ký tự cố định; chỉ tọa độ thay đổi. `SvgCaptchaSolver` lấy SHA-256 của dãy chữ lệnh, tra bảng 30 ký tự (`2-9`, `A-Z` trừ `I L O U`), rồi xếp theo tọa độ `M`. Áp dụng cho đăng nhập HĐĐT và CAPTCHA tra cứu HĐ máy tính tiền.
+
+- Bảng dựng từ 60 mẫu thật (12/2026), nhãn đọc bằng mắt từ ảnh render; 40 mẫu mới đọc được cả 40, 8 mẫu đối chiếu bằng mắt khớp hết (fixture `tests/VnEinvoice.Integration.Tests/Fixtures/gdt-captcha-samples.json`). Chưa đối chiếu bằng lần đăng nhập thật.
+- Có ký tự không nằm trong bảng (cổng đổi font/thư viện): trả null, ứng dụng chạy OCR như bên dưới. Không đoán.
+- Mã được điền sẵn; người dùng vẫn bấm Xác nhận/Enter. Không áp dụng cho CAPTCHA PNG của dichvucong.
+
+Khi cổng đổi kiểu CAPTCHA: lấy mẫu mới, cập nhật bảng `Glyphs` trong `SvgCaptchaSolver.cs` và fixture.
+
+## OCR (dự phòng)
+
 Trong **Doanh nghiệp → Đăng nhập nhanh HĐĐT**, mỗi lần lấy CAPTCHA mới, ứng dụng hiển thị ảnh gốc và chạy OCR trên máy. Nếu đọc được chuỗi chữ/số, mã được điền vào ô CAPTCHA để người dùng kiểm tra và sửa. Nếu không đọc được hoặc thiếu thư viện/model, vẫn có thể nhập tay. OCR không tự bấm đăng nhập, không gửi ảnh tới dịch vụ bên thứ ba và không thử lại mật khẩu khi nhận sai.
 
 ## Dùng lại phiên, không lấy CAPTCHA mới

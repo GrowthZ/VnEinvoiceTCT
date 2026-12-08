@@ -5,6 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/VnEinvoice.Desktop/VnEinvoice.Desktop.csproj" />
-    <None Update="Fixtures/*.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures/*.xml;Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

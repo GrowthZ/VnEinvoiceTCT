@@ -27,7 +27,7 @@ Lần đầu, ứng dụng tự tạo `%LOCALAPPDATA%/VnEinvoiceManager/workspac
 **Tải danh sách hóa đơn từ cổng Thuế:**
 
 1. **Doanh nghiệp → Thêm doanh nghiệp**: nhập MST, bấm **Tìm** để lấy tên/địa chỉ từ cổng Thuế, nhập **mật khẩu HĐĐT** rồi **Lưu**. Tên đăng nhập để trống nghĩa là dùng MST. Mật khẩu được mã hóa DPAPI.
-2. Chọn doanh nghiệp ở góc trên bên phải, vào **Tải hóa đơn cổng Thuế**, bấm **Đăng nhập** và nhập mã CAPTCHA. OCR có thể điền sẵn mã gợi ý; kiểm tra trước khi bấm **Xác nhận**. Sai mã thì ảnh mới tự tải lại. Xem [giới hạn và phụ thuộc OCR](CAPTCHA_OCR.md).
+2. Chọn doanh nghiệp ở góc trên bên phải, vào **Tải hóa đơn cổng Thuế**, bấm **Đăng nhập** và nhập mã CAPTCHA. Phần mềm đọc thẳng mã từ ảnh SVG của cổng và điền sẵn (dự phòng bằng OCR khi cổng đổi kiểu mã); bấm **Xác nhận**. Sai mã thì ảnh mới tự tải lại. Xem [giới hạn và phụ thuộc OCR](CAPTCHA_OCR.md).
 3. Chọn **Kỳ** (hoặc sửa Từ/Đến), **Mua vào / Bán ra / Cả hai**, **Loại HĐ** rồi bấm **Tìm kiếm**.
    - Tìm kiếm chỉ lấy danh sách, không tải XML/PDF.
    - Phần mềm tự chia theo tháng. Mua vào không lọc kết quả kiểm tra nên lấy đủ cả ba nhóm 5/6/8 trong một lần. Mỗi tháng phân trang đến khi đủ tổng cổng báo.

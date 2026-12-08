@@ -73,7 +73,7 @@ DPAPI chỉ giải mã bằng tài khoản Windows đã lưu. Backup đầy đ�
 
 - [Hướng dẫn sử dụng](docs/USER_GUIDE.md)
 - [Kịch bản demo khách hàng](docs/DEMO_GUIDE.md)
-- [Gợi ý CAPTCHA bằng OCR cục bộ](docs/CAPTCHA_OCR.md)
+- [Tự điền CAPTCHA (đọc SVG, dự phòng OCR)](docs/CAPTCHA_OCR.md)
 - [Trạng thái triển khai và nghiệm thu](docs/IMPLEMENTATION_STATUS.md)
 - [Kiến trúc](docs/ARCHITECTURE.md)
 - [Backlog](docs/BACKLOG.md)

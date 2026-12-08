@@ -7,7 +7,7 @@ namespace VnEinvoice.Desktop;
 
 /// <summary>
 /// Mã CAPTCHA cổng bắt nhập cho từng request tra cứu HĐ máy tính tiền (mỗi kỳ 10 ngày, mỗi trang 50 dòng).
-/// OCR chỉ gợi ý sẵn mã để người dùng kiểm tra và bấm Enter; mã luôn do người dùng xác nhận như trên trang web.
+/// SvgCaptchaSolver (hoặc OCR) điền sẵn mã để người dùng kiểm tra và bấm Enter; mã luôn do người dùng xác nhận như trên trang web.
 /// </summary>
 public partial class SearchCaptchaViewModel(SearchCaptchaRequest request, string company, int remaining, int answered, ICaptchaOcrService ocr) : ObservableObject, IDisposable
 {
@@ -39,6 +39,12 @@ public partial class SearchCaptchaViewModel(SearchCaptchaRequest request, string
             var image = CaptchaSvgRenderer.Render(next.Svg);
             captcha = next; CaptchaImage = image;
             Message = "Nhập mã trong ảnh rồi bấm Enter.";
+            if (SvgCaptchaSolver.Solve(next.Svg) is { } solved)
+            {
+                CaptchaAnswer = solved;
+                Message = "Đã tự điền mã CAPTCHA — bấm Enter.";
+                return;
+            }
             try
             {
                 var result = await ocr.RecognizeAsync(CaptchaSvgRenderer.ToPng(image), loading.Token);

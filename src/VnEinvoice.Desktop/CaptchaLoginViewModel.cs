@@ -9,7 +9,7 @@ namespace VnEinvoice.Desktop;
 
 /// <summary>
 /// Đăng nhập cổng Thuế bằng tài khoản/mật khẩu đã lưu của doanh nghiệp; người dùng chỉ nhập CAPTCHA.
-/// HĐĐT: CAPTCHA SVG, có OCR gợi ý. Thuế điện tử (dichvucong): CAPTCHA ảnh chữ thường, người dùng tự nhập.
+/// HĐĐT: CAPTCHA SVG, tự điền bằng SvgCaptchaSolver (OCR khi không nhận ra). Thuế điện tử (dichvucong): CAPTCHA ảnh chữ thường, người dùng tự nhập.
 /// </summary>
 public partial class CaptchaLoginViewModel(ICompanyLoginPortal portal, AccountProfile account, ICaptchaOcrService? ocr = null, TaxPortalKind credentialPortal = TaxPortalKind.EInvoice) : ObservableObject, IDisposable
 {
@@ -43,6 +43,12 @@ public partial class CaptchaLoginViewModel(ICompanyLoginPortal portal, AccountPr
         var image = CaptchaSvgRenderer.Render(captcha.Svg);
         CaptchaImage = image; captchaKey = captcha.Key;
         Message = "Nhập mã trong ảnh rồi bấm Xác nhận.";
+        if (SvgCaptchaSolver.Solve(captcha.Svg) is { } solved)
+        {
+            CaptchaAnswer = solved;
+            Message = "Đã tự điền mã CAPTCHA. Bấm Xác nhận để đăng nhập.";
+            return;
+        }
         try
         {
             var result = await captchaOcr.RecognizeAsync(CaptchaSvgRenderer.ToPng(image), ct);

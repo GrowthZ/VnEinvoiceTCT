@@ -88,7 +88,7 @@ Doanh nghiệp đang làm việc được chọn ở ô góc trên bên phải c
 
 1. Vào **Tải hóa đơn cổng Thuế**, chọn doanh nghiệp ở **Tài khoản đang chọn**.
 2. Bấm **Đăng nhập**. Hộp thoại **Nhập mã CAPTCHA xác thực** hiện ra.
-   - Phần mềm có thể điền sẵn mã gợi ý. **Luôn kiểm tra lại** cho khớp với ảnh rồi mới bấm **Xác nhận**.
+   - Phần mềm tự điền mã CAPTCHA. Bấm **Xác nhận**. Nếu mã không được điền (cổng đổi kiểu mã), gõ tay mã trong ảnh.
    - Ảnh khó đọc: bấm **Làm mới** để lấy ảnh khác.
    - Nhập sai: phần mềm tự lấy ảnh mới, bạn nhập lại.
 3. Đăng nhập thành công thì dòng trạng thái chuyển thành **● Đã đăng nhập HĐĐT**.
@@ -117,7 +117,7 @@ Phiên đăng nhập được giữ cả khi đóng rồi mở lại phần mề
 **Hóa đơn máy tính tiền phải nhập mã CAPTCHA:**
 - Từ tháng 11/2026, cổng Thuế chỉ cho tra hóa đơn máy tính tiền **tối đa 10 ngày mỗi lần**, và **mỗi lần tra phải nhập một mã CAPTCHA**, kể cả khi sang trang (mỗi trang 50 hóa đơn).
 - Phần mềm tự chia kỳ thành các đoạn 10 ngày để số mã phải nhập là ít nhất. Ví dụ: 1 tháng cần 3–4 mã, 1 quý cần 10 mã, 1 năm cần 37 mã (cho mỗi chiều mua vào/bán ra). Đoạn nào có trên 50 hóa đơn thì cần thêm 1 mã cho mỗi 50 hóa đơn.
-- Hộp thoại **Mã CAPTCHA tra cứu HĐ máy tính tiền** hiện lần lượt, ghi rõ đoạn ngày và trang đang tra. Phần mềm điền sẵn mã gợi ý: kiểm tra, sửa nếu sai, rồi bấm **Enter**. Hộp thoại kế tiếp hiện ngay trong lúc đoạn trước đang tải, bạn nhập liên tục được.
+- Hộp thoại **Mã CAPTCHA tra cứu HĐ máy tính tiền** hiện lần lượt, ghi rõ đoạn ngày và trang đang tra. Phần mềm tự điền mã: bấm **Enter** (nếu mã trống thì gõ tay). Hộp thoại kế tiếp hiện ngay trong lúc đoạn trước đang tải, bạn nhập liên tục được.
 - Hóa đơn điện tử vẫn tải song song, không phải chờ bạn nhập mã.
 - Nhập sai mã thì hộp thoại báo và hiện ảnh mới cho đúng đoạn đó; không phải đăng nhập lại.
 - Bấm **Bỏ qua HĐ máy tính tiền** nếu không cần phần này: phần mềm không hỏi mã nữa trong lượt tìm đó và báo **"CHƯA ĐỦ"** kèm số đoạn chưa tra.
@@ -283,7 +283,7 @@ Không đặt dữ liệu phần mềm trên ổ mạng dùng chung cho nhiều 
 | "Cổng Thuế tạm không ổn định…" | Chờ khoảng 30 giây rồi thử lại. |
 | "Cổng Thuế trả HTTP 403…" khi tải | Tài khoản không có quyền với hóa đơn đó, hoặc cổng đang chặn tạm thời. Đăng nhập lại rồi thử lại. |
 | Không tạo được PDF | Cài hoặc cập nhật Microsoft Edge. Trong lúc chờ, dùng bản HTML phần mềm đã lưu (mục 8). |
-| Không có mã CAPTCHA gợi ý | Gõ tay mã trong ảnh. Gợi ý mã cần Microsoft Visual C++ Redistributable; thiếu thì chỉ mất tính năng gợi ý. |
+| Mã CAPTCHA cổng HĐĐT không được tự điền | Cổng có thể đã đổi kiểu mã. Gõ tay mã trong ảnh và báo cho nhà cung cấp phần mềm. |
 
 **Khi cần hỗ trợ**, gửi cho đơn vị cung cấp:
 - ảnh chụp thông báo lỗi;

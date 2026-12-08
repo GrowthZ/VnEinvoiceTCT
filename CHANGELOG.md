@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.3 — 08/12/2026 — Tự điền đúng mã CAPTCHA cổng HĐĐT
+
+- CAPTCHA cổng hóa đơn điện tử (đăng nhập và tra cứu HĐ máy tính tiền) được đọc thẳng từ ảnh SVG của cổng, không qua OCR: mỗi ký tự có đường nét cố định nên phần mềm nhận đúng từng ký tự. Thử trên 100 mã thật: đọc được cả 100.
+- Mã được điền sẵn, người dùng chỉ bấm **Xác nhận** / **Enter**. Phần mềm không tự gửi mã.
+- Nếu cổng đổi kiểu CAPTCHA và có ký tự lạ, phần mềm không đoán mà quay về OCR gợi ý / nhập tay như trước.
+- CAPTCHA đăng nhập dịch vụ công không đổi (người dùng tự nhập).
+
 ## 0.7.2 — 03/12/2026 — Giữ phiên đăng nhập HĐĐT khi mở lại phần mềm
 
 - Đóng rồi mở lại phần mềm không phải nhập lại CAPTCHA đăng nhập cổng Thuế khi phiên của doanh nghiệp còn hạn (theo hạn của cổng; không đọc được hạn thì giữ 12 giờ). Dòng trạng thái hiện **● Đã đăng nhập HĐĐT** ngay khi mở.
